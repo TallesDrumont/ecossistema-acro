@@ -37,7 +37,7 @@ As bibliotecas estão em `assets/vendor/`, com as licenças ao lado, e não depe
 
 | Área | O que faz | Quem vê |
 |---|---|---|
-| **Login** | E-mail corporativo + código individual. Sessão de 8 horas. Troca do próprio código. | Todos |
+| **Login** | E-mail corporativo + código individual. Sessão de 8 horas. Troca do próprio código. Primeiro acesso do administrador e cadastro de colaboradores feitos no próprio portal. | Todos |
 | **Início** | Carrossel do Informe, giro do estoque, acessos rápidos conforme o perfil, Formulário de visitas (registra só a abertura), quadro do Ritmo Comercial e guia de ajuda | Todos (Ritmo: menos aprendizes) |
 | **Informe ACRO** | Publicação pelo PDF da edição: o portal lê as notícias, mostra a prévia e publica. Carrossel com giro de 13 s, pausa, anterior/próxima, link da fonte, PDF da edição e arquivo de edições. Edição manual de notícias. | Todos (publicação: gestão) |
 | **Análise Mensal** | Ver detalhamento abaixo da tabela. | Vendedor: o seu. Administradores: todos. Aprendiz: carteira e planos sem valores. |
@@ -94,6 +94,8 @@ As bibliotecas estão em `assets/vendor/`, com as licenças ao lado, e não depe
 
 **Administração em detalhe**
 - **Usuários:**
+  - *Novo usuário* com e-mail e código; os 12 da equipe recebem nome, papel e áreas automaticamente;
+  - *Redefinir código*, exceto de administradores e de quem tem área restrita (essas pessoas trocam o próprio código);
   - papel, função, áreas e visão ampla de cada pessoa;
   - áreas restritas aparecem travadas para quem não as tem.
 - **Registro de acessos:**
@@ -163,20 +165,21 @@ O portal novo **não migra dados dessas áreas**: elas começam vazias. Antes de
 | Diligenciamento lido pela API do painel de diligenciamento, com token secreto | Importação de Excel ou CSV pela gestão | O token não pode ficar em um site estático |
 | Relatórios como retrato fixo no código | Importação pela própria Cristiani | Os dados não ficam no código público |
 | Dados base da Gestão cifrados no código (colaboradores, treinamentos, cronograma, macrofluxo) | Cadastrados pelo Thiago no próprio portal | A chave de cifra seria visível em um site estático |
-| Cadastro de usuários pelo portal | Cadastro no painel do Supabase + `carga-perfis.sql` | Criar usuários exige a chave `service_role`, que nunca pode ficar no site |
+| Cadastro de usuários pelo portal | Também pelo portal: funções do banco gravam o código só como resumo bcrypt, no formato do Supabase Auth | Evita a chave `service_role`, que nunca pode ficar no site, e dispensa o painel do Supabase |
 | Sempre disponível | O banco gratuito pausa após 7 dias sem uso. Um agendamento gratuito evita a pausa, e a restauração é manual e sem perda. | Limite do plano gratuito |
 | Edição só de Status e Observação pelo vendedor garantida no servidor | Garantida na tela. No banco, o vendedor altera só a própria carteira e não consegue reatribuí-la. | Restringir coluna por coluna exigiria funções de servidor |
 
 ## 7. Pendências e limitações
 
-1. **Publicação real:** o portal ainda não foi publicado. Falta criar o projeto no Supabase e o repositório no GitHub (`docs/PUBLICACAO.md`). Depois, confira com um usuário de cada papel.
-2. **Usuários:** precisam ser cadastrados no Supabase. Os códigos do portal antigo não podem ser migrados.
+1. **Publicação:** feita em 07/12/2026 (seção 9). Depois do cadastro, confira com um usuário de cada papel.
+2. **Usuários:** cadastrados pelo próprio portal (Primeiro acesso e Administração). Os códigos do portal antigo não podem ser copiados, porque só existem como resumo SHA-256 nos segredos do site antigo; quem cadastra digita o código de cada pessoa, que pode ser o mesmo de antes.
 3. **Dados do portal antigo não migrados:** carteira com status e observações, planos 5W2H, previsões, visitas, Informe, documentos, propostas e tarefas. Eles ficam no banco D1 da v168, atrás do login. O Talles pode reimportar as planilhas de origem. Dados digitados no portal antigo só entram se forem exportados em Excel.
 4. **Áreas restritas:** começam vazias e dependem do acordo da seção 5.
 5. **Painel de Gestão:** colaboradores, cursos, cronograma, macrofluxo e requisitos de carreira precisam ser recadastrados pelo Thiago. Na v168 eles estavam cifrados no código.
 6. **Planilhas do ERP:** não havia exemplo de Estoque, Orçamentos reprovados e Diligenciamento na pasta. Os importadores reconhecem os cabeçalhos da v168 e sinônimos comuns, mas os testes usaram planilhas sintéticas. Confira na primeira importação real.
 7. **Informe ACRO:** o leitor do PDF é o da v168, mas foi testado com um PDF sintético no modelo do Informe. Não havia edição real na pasta. Confira a prévia da primeira edição antes de publicar.
-8. **Pasta `.github`:** o agendamento que mantém o Supabase ativo está no zip. Ele não foi gravado na pasta do computador, porque o sistema bloqueia arquivos com esse nome. Envie a pasta do zip ao GitHub.
+8. **Repositório público:** o GitHub Pages gratuito exige repositório público. Além do código, ele mostra os e-mails corporativos da equipe (lista de perfis em `schema.sql`). Nenhum código de acesso ou dado comercial fica no repositório.
+9. **Pasta `.github`:** o agendamento que mantém o Supabase ativo está no zip. Ele não foi gravado na pasta do computador, porque o sistema bloqueia arquivos com esse nome. Envie a pasta do zip ao GitHub.
 
 **O que foi verificado e o que não foi**
 - **Verificado no modo demonstração**, em Chrome no computador e em largura de celular, com as planilhas reais da pasta:
@@ -189,8 +192,8 @@ O portal novo **não migra dados dessas áreas**: elas começam vazias. Antes de
   - nenhum erro de JavaScript no console.
 - **Verificado em Postgres local:** as regras de acesso da seção 4.
 - **Não verificado:**
-  - o projeto Supabase real e as regras do Storage nele;
-  - o GitHub Pages e a execução do agendamento no GitHub Actions;
+  - um login real e as regras do Storage no Supabase publicado, que dependem do primeiro usuário;
+  - a execução do agendamento no GitHub Actions;
   - a abertura do Word gerado no Microsoft Word;
   - outros navegadores além do Chrome.
 
@@ -209,3 +212,29 @@ O portal novo **não migra dados dessas áreas**: elas começam vazias. Antes de
 | 9 | `Faturamentorecalculadofeeling.xlsx` | Previsões em formato diferente do Mapaecossistema | Não é importado; cada vendedor registra a própria previsão. |
 | 10 | Nome do Talles | "Talles Drumont" na v168 e "Talles Silva" no Mapa | Perfil "Talles Silva", com apelido para planilhas antigas |
 | 11 | Dossiê do Dash Semanal | Chegou cortado na seção 1 | Sem regras além da remoção do indicador previsibilidade/meta |
+
+## 9. Publicação (07/12/2026)
+
+| Item | Valor |
+|---|---|
+| Link do portal | https://tallesdrumont.github.io/ecossistema-acro/ |
+| Repositório (público, só código) | https://github.com/TallesDrumont/ecossistema-acro |
+| Banco | Supabase, organização "ACRO RJ Comercial" (plano Free), projeto `ecossistema-acro`, região São Paulo |
+| Project URL | https://qmqgahurngqotgxaeiso.supabase.co |
+| Cadastro aberto | Desligado: só entra quem for cadastrado pelo administrador, no próprio portal |
+| Site URL (Auth) | https://tallesdrumont.github.io/ecossistema-acro/ |
+
+**Conferido depois da publicação:**
+- o `schema.sql` foi aplicado: 6 tabelas, 25 regras de acesso, 4 pastas de arquivos;
+- sem login, a API recusa a leitura das tabelas;
+- o cadastro aberto responde "signup_disabled";
+- a consulta leve do agendamento (`ping`) responde "ok";
+- o link abre a tela de login real, sem a faixa de demonstração e sem erros no console.
+
+**Cadastro pelo portal (conferido):** sem login, só respondem a consulta "há administrador?" e o Primeiro acesso, que aceita apenas os e-mails de Talles e Thiago e se fecha depois do primeiro administrador. Cadastrar e redefinir códigos exige administrador. As áreas da fase 1 (Gestão, Feedbacks, SDR e Notas desligadas) já estão aplicadas e valem para quem for cadastrado.
+
+**Ainda não feito:**
+- o Primeiro acesso do administrador e o cadastro dos colegas, feitos por vocês no próprio portal;
+- a primeira execução do agendamento no GitHub Actions. Ele roda às segundas e quintas. A execução manual não apareceu na lista; confira em Actions.
+
+A senha do banco foi gerada pelo próprio Supabase e não foi guardada. O portal não usa essa senha. Se precisar dela, redefina em Project Settings → Database.

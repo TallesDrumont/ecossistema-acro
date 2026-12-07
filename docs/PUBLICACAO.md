@@ -41,22 +41,14 @@ O logo oficial e o papel timbrado da proposta já estão incluídos em `assets/`
    ```
    A chave anon é pública por natureza: ela não dá acesso a nada sem login. Quem protege os dados são as regras do `schema.sql`.
 
-## Etapa 2 — Usuários
+## Etapa 2 — Usuários (direto no portal)
 
-1. No Supabase, abra **Authentication → Users → Add user → Create new user**, uma vez para cada pessoa:
-   - *Email:* o e-mail corporativo, no formato `nome.sobrenome@acrocabo.com.br`;
-   - *Password:* o **código individual** da pessoa, com no mínimo 6 caracteres. Quem cadastra combina o código com cada colega; o portal não guarda nem mostra códigos;
-   - ✅ **Auto Confirm User**.
+Não é preciso usar o painel do Supabase para cadastrar pessoas.
 
-   Pessoas do portal antigo: Tamara Pereira, Cristiani Ramos, Jonatan Souza, Carolina Conceição, Carlos Oliveira, Rômulo Pestana, Ana Freitas, Silvio Silva, Thiago Abreu, Talles Silva, Michel Silva e Mariany Barros.
-2. Abra **SQL Editor → New query**, cole o conteúdo de `supabase/carga-perfis.sql` e clique em **Run**. O arquivo:
-   - aplica nome, papel e áreas de cada pessoa, como no portal antigo;
-   - libera Gestão só para o Thiago, SDR só para o Silvio e Relatórios só para a Cristiani;
-   - termina com uma tabela de conferência.
-
-   Se algum e-mail for diferente, ajuste no arquivo antes de rodar. O arquivo pode ser rodado de novo.
-   Enquanto não houver o acordo da Etapa 0, rode em seguida `supabase/desligar-areas-restritas.sql`. Ele desliga Gestão, Feedbacks, SDR e Notas para todos. Rode-o de novo sempre que cadastrar alguém.
-3. Os ajustes seguintes (papel, função, áreas e visão ampla) são feitos no próprio portal, em **Administração**. Áreas restritas (Gestão, SDR, Relatórios) só podem ser liberadas por quem já as tem, ou pelo SQL Editor.
+1. Abra o link do portal. Enquanto não houver administrador, aparece a tela **Primeiro acesso**. Talles Silva ou Thiago Abreu informa o e-mail corporativo e escolhe o próprio código (mínimo 4 caracteres; pode ser o do portal antigo). Só esses dois e-mails são aceitos, e a tela some depois do primeiro administrador.
+2. Dentro do portal, abra **Administração → Usuários → + Novo usuário** e cadastre cada colega com o e-mail `nome.sobrenome@acrocabo.com.br` e o código dele. Os 12 da equipe do portal antigo recebem nome, papel e áreas automaticamente.
+3. Código esquecido: em Administração, abra o perfil e use **Redefinir código**. Isso não vale para administradores nem para quem tem área restrita: essas pessoas trocam o próprio código clicando nas iniciais, no topo do portal.
+4. Enquanto não houver o acordo da Etapa 0, Gestão, Feedbacks, SDR e Notas ficam desligadas para todos, inclusive para quem for cadastrado depois (`supabase/desligar-areas-restritas.sql`, já aplicado na publicação). Para ligar depois do acordo, rode `supabase/carga-perfis.sql` no SQL Editor.
 
 > **Importante:** o **nome** do perfil precisa ser igual ao usado nas planilhas (ex.: `Carolina Conceição`). Acentos e maiúsculas/minúsculas são ignorados. Os apelidos do portal antigo já estão em `APELIDOS` (`js/config.js`), como "Talles Drumont" → "Talles Silva" e "Carolina Carneiro" → "Carolina Conceição".
 
