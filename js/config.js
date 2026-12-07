@@ -11,7 +11,7 @@
    os dados ficam só no navegador de quem está testando.
    ===================================================================== */
 export const CONFIG = {
-  SUPABASE_URL: '',
+  SUPABASE_URL: 'https://qmqgahurngqotgxaeiso.supabase.co',
   SUPABASE_ANON_KEY: '',
 
   NOME_PORTAL: 'Ecossistema ACRO RJ · Comercial',
