@@ -387,3 +387,10 @@ grant execute on function public.ping() to anon;
 -- Depois de criar os usuários no Auth, rode supabase/carga-perfis.sql
 -- para aplicar papéis, áreas e visões amplas de cada pessoa.
 -- =====================================================================
+-- 9. Permissoes da API, explicitas: valem com a opcao Grant API access ligada ou desligada.
+-- Quem decide o que cada pessoa le e o RLS acima; sem login, anon, nao ha acesso a nenhuma tabela.
+grant usage on schema public to anon, authenticated;
+revoke all on public.perfis, public.registros, public.historico, public.bases, public.config, public.acessos_log from anon;
+grant select, insert, update, delete on public.perfis, public.registros, public.historico, public.bases, public.config, public.acessos_log to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
