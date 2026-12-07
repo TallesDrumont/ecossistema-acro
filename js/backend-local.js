@@ -103,6 +103,18 @@ export function criarBackend() {
     async sair() { st.sessao = null; salvar(); },
     async perfilAtual() { const p = eu(); return p ? clone(p) : null; },
     async alterarSenha() { throw new Error('Na demonstração o código é sempre "demo".'); },
+    async haAdministrador() { return true; },
+    async primeiroAdmin() { throw new Error('Na demonstração os usuários já existem.'); },
+    async criarUsuario({ email, nome, papel }) {
+      const p = exigir(); if (!R.ehAdmin(p)) throw new Error(NEGADO);
+      const e = String(email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('E-mail inválido.');
+      if (st.perfis.some((x) => x.email === e)) throw new Error('Já existe um usuário com este e-mail.');
+      const novo = { id: uid(), nome: (nome || e.split('@')[0]).trim(), email: e, papel: papel || 'vendedor', funcao: '', ativo: true,
+        criado_em: new Date().toISOString(), acessos: acessosPadrao(papel || 'vendedor'), amplo: [] };
+      st.perfis.push(novo); salvar(); return novo.id;
+    },
+    async redefinirCodigo() { throw new Error('Na demonstração o código é sempre "demo".'); },
 
     async perfis() { exigir(); return clone(st.perfis).sort((a, b) => a.nome.localeCompare(b.nome)); },
     async salvarPerfil(id, campos) {

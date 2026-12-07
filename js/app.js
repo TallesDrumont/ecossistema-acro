@@ -116,6 +116,39 @@ function telaLogin(msg = '') {
     try { ctx.perfil = await db.entrar(f.email.value, f.senha.value); localStorage.setItem(CHAVE_LOGIN, String(Date.now())); await entrarNoPortal(); }
     catch (e) { telaLogin(e.message); }
   };
+  // Portal recém-publicado, ainda sem administrador: oferece o primeiro acesso.
+  if (!demo) db.haAdministrador().then((ha) => { if (!ha) telaPrimeiroAcesso(); }).catch(() => {});
+}
+
+/** Primeiro acesso: o administrador previsto (Talles ou Thiago) define o próprio
+ *  código direto no portal. O banco só aceita enquanto não houver administrador. */
+function telaPrimeiroAcesso(msg = '') {
+  app.innerHTML = `
+  <div class="login-wrap"><div class="login-card">
+    ${logoHTML()}
+    <div class="eyebrow">Primeiro acesso</div>
+    <h1 style="margin-top:6px">Configurar o administrador</h1>
+    <p class="muted small">O portal ainda não tem administrador. Talles Silva ou Thiago Abreu: informe seu e-mail corporativo e escolha seu código de acesso (pode ser o mesmo do portal antigo). Depois disso, os demais colaboradores são cadastrados em Administração → Usuários.</p>
+    ${msg ? `<div class="alert danger">${esc(msg)}</div>` : ''}
+    <form id="form-primeiro">
+      <label class="field"><span>E-mail corporativo</span><input class="input" name="email" type="email" autocomplete="username" placeholder="nome.sobrenome@acrocabo.com.br" required></label>
+      <label class="field"><span>Código de acesso (mínimo 4 caracteres)</span><input class="input" name="codigo" type="password" minlength="4" autocomplete="new-password" required></label>
+      <label class="field"><span>Repita o código</span><input class="input" name="codigo2" type="password" minlength="4" autocomplete="new-password" required></label>
+      <button class="btn" style="width:100%" type="submit">Criar acesso e entrar</button>
+    </form>
+    <p class="login-note">🔒 O código é guardado apenas em forma cifrada (resumo), sem possibilidade de leitura por ninguém.</p>
+  </div></div>`;
+  const f = $('#form-primeiro');
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (f.codigo.value !== f.codigo2.value) return telaPrimeiroAcesso('Os dois códigos digitados não são iguais.');
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Criando acesso…';
+    try {
+      ctx.perfil = await db.primeiroAdmin(f.email.value.trim().toLowerCase(), f.codigo.value);
+      localStorage.setItem(CHAVE_LOGIN, String(Date.now()));
+      await entrarNoPortal();
+    } catch (e) { telaPrimeiroAcesso(e.message); }
+  };
 }
 
 // ------------------------------------------------------------------ estrutura
@@ -239,11 +272,13 @@ function minhaConta() {
   const m = modal({
     titulo: 'Minha conta',
     corpo: `<p><strong>${esc(p.nome)}</strong><br><span class="muted">${esc(p.email || '')} · ${esc(PAPEIS[p.papel])}${p.funcao ? ' · ' + esc(p.funcao) : ''}</span></p>
-      <form id="f-senha"><label class="field"><span>Novo código de acesso (mínimo 6 caracteres)</span><input class="input" name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
+      <form id="f-senha"><label class="field"><span>Novo código de acesso (mínimo 4 caracteres)</span><input class="input" name="senha" type="password" minlength="4" required autocomplete="new-password"></label>
+      <label class="field"><span>Repita o novo código</span><input class="input" name="senha2" type="password" minlength="4" required autocomplete="new-password"></label>
       <button class="btn">Alterar meu código</button></form>`,
   });
   m.el.querySelector('#f-senha').onsubmit = async (ev) => {
     ev.preventDefault();
+    if (ev.target.senha.value !== ev.target.senha2.value) return toast('Os dois códigos digitados não são iguais.', 'erro');
     try { await db.alterarSenha(ev.target.senha.value); toast('Código alterado.'); m.fechar(); } catch (e) { erro(e); }
   };
 }

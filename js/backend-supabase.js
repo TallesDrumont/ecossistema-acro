@@ -18,7 +18,7 @@ export function criarBackend() {
     if (!error) return;
     console.error(error);
     if (/JWT|session|not authenticated/i.test(error.message)) throw new Error('Sua sessão expirou. Entre novamente.');
-    if (/row-level security|permission/i.test(error.message)) throw new Error('Seu perfil não tem permissão para esta ação.');
+    if (/row-level security|permission denied/i.test(error.message)) throw new Error('Seu perfil não tem permissão para esta ação.');
     throw new Error(msg || error.message);
   };
 
@@ -65,9 +65,35 @@ export function criarBackend() {
       try { return await carregarPerfil(); } catch { return null; }
     },
 
+    // ---- Usuários e códigos (funções do banco; seção 10 de schema.sql) ----
     async alterarSenha(nova) {
-      const { error } = await sb.auth.updateUser({ password: nova });
-      falha(error, 'Não foi possível alterar o código de acesso.');
+      const { error } = await sb.rpc('alterar_meu_codigo', { p_codigo: nova });
+      falha(error);
+    },
+
+    /** Já existe algum administrador? (decide se mostra o "Primeiro acesso"). */
+    async haAdministrador() {
+      const { data, error } = await sb.rpc('ha_administrador');
+      falha(error, 'Não foi possível consultar o portal.');
+      return data === true;
+    },
+
+    /** Primeiro acesso: cria o primeiro administrador (só Talles ou Thiago) e entra. */
+    async primeiroAdmin(email, codigo) {
+      const { error } = await sb.rpc('configurar_primeiro_admin', { p_email: email, p_codigo: codigo });
+      falha(error);
+      return this.entrar(email, codigo);
+    },
+
+    async criarUsuario({ email, codigo, nome, papel }) {
+      const { data, error } = await sb.rpc('admin_criar_usuario', { p_email: email, p_codigo: codigo, p_nome: nome || '', p_papel: papel || 'vendedor' });
+      falha(error);
+      return data;
+    },
+
+    async redefinirCodigo(id, codigo) {
+      const { error } = await sb.rpc('admin_redefinir_codigo', { p_usuario: id, p_codigo: codigo });
+      falha(error);
     },
 
     async perfis() {
