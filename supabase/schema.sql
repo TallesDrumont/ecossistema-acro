@@ -394,3 +394,143 @@ revoke all on public.perfis, public.registros, public.historico, public.bases, p
 grant select, insert, update, delete on public.perfis, public.registros, public.historico, public.bases, public.config, public.acessos_log to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 10. USUÁRIOS E CÓDIGOS PELO PRÓPRIO PORTAL
+-- Cadastro de pessoas e de códigos feito no portal: o primeiro
+-- administrador na tela de login ("Primeiro acesso") e os demais em
+-- Administração → Usuários. O código é gravado só como resumo bcrypt,
+-- no mesmo formato do Supabase Auth: ninguém consegue lê-lo de volta.
+-- ---------------------------------------------------------------------
+
+-- Equipe conhecida (Mapa do Portal, v168): nome, papel e áreas aplicados
+-- automaticamente quando a pessoa é cadastrada. Fonte única também de
+-- supabase/carga-perfis.sql.
+create or replace function public.perfil_conhecido(p_email text)
+returns table (email text, nome text, papel text, funcao text, acessos text[], amplo text[])
+language sql immutable set search_path = public as $$
+  with comum(a) as (select array['informe','analise','orcamentos','visitas','proposta','diligenciamento','estoque','documentos','notas','tarefas','feedbacks']),
+       aprendiz(a) as (select array['informe','analise','visitas','proposta','diligenciamento','estoque','documentos','notas','tarefas'])
+  select v.* from comum, aprendiz, lateral (values
+    ('tamara.pereira@acrocabo.com.br',     'Tamara Pereira',     'vendedor', null::text,              comum.a,                          '{}'::text[]),
+    ('cristiani.ramos@acrocabo.com.br',    'Cristiani Ramos',    'vendedor', null,                    comum.a || array['relatorios'],   '{}'),
+    ('jonatan.souza@acrocabo.com.br',      'Jonatan Souza',      'vendedor', null,                    comum.a,                          '{}'),
+    ('carolina.conceicao@acrocabo.com.br', 'Carolina Conceição', 'vendedor', null,                    comum.a,                          '{}'),
+    ('carlos.oliveira@acrocabo.com.br',    'Carlos Oliveira',    'vendedor', null,                    comum.a,                          '{}'),
+    ('romulo.pestana@acrocabo.com.br',     'Rômulo Pestana',     'vendedor', null,                    comum.a,                          '{}'),
+    ('ana.freitas@acrocabo.com.br',        'Ana Freitas',        'vendedor', null,                    comum.a,                          '{}'),
+    ('talles.silva@acrocabo.com.br',       'Talles Silva',       'admin',    null,                    comum.a || array['admin'],        array['setor']),
+    ('thiago.abreu@acrocabo.com.br',       'Thiago Abreu',       'admin',    'COORDENADOR COMERCIAL', comum.a || array['gestao','admin'], array['setor']),
+    ('silvio.silva@acrocabo.com.br',       'Silvio Silva',       'sdr',      null,                    comum.a || array['sdr'],          array['visitas','setor']),
+    ('michel.silva@acrocabo.com.br',       'Michel Silva',       'aprendiz', 'JOVEM APRENDIZ',        aprendiz.a,                       '{}'),
+    ('mariany.barros@acrocabo.com.br',     'Mariany Barros',     'aprendiz', 'JOVEM APRENDIZ',        aprendiz.a,                       '{}')
+  ) as v(email, nome, papel, funcao, acessos, amplo)
+  where p_email is null or v.email = lower(trim(p_email)) $$;
+
+-- Fase 1 (enquanto não há o acordo): Gestão, Feedbacks, SDR e Notas desligadas.
+create or replace function public.areas_pessoais_desligadas() returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return coalesce((select (valor #>> '{}')::boolean from config where chave = 'areas_pessoais_desligadas'), false);
+end $$;
+
+-- Núcleo interno: cria o usuário no Auth (já confirmado) e o perfil.
+create or replace function public._criar_usuario(p_email text, p_codigo text, p_nome text, p_papel text)
+returns uuid language plpgsql security definer set search_path = public, extensions, auth as $$
+declare
+  v_id    uuid := gen_random_uuid();
+  v_email text := lower(trim(p_email));
+  k       record;
+begin
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'E-mail inválido.'; end if;
+  if coalesce(length(p_codigo), 0) < 4 then raise exception 'O código precisa ter pelo menos 4 caracteres.'; end if;
+  if p_papel not in ('admin','gestor','vendedor','sdr','assistente','aprendiz','tecnico') then raise exception 'Papel inválido.'; end if;
+  if exists (select 1 from auth.users u where lower(u.email) = v_email) then raise exception 'Já existe um usuário com este e-mail.'; end if;
+
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                          confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+          crypt(p_codigo, gen_salt('bf')), now(),
+          '{"provider":"email","providers":["email"]}'::jsonb,
+          jsonb_build_object('nome', trim(p_nome), 'papel', p_papel), now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_id, v_id::text,
+          jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true), 'email', now(), now(), now());
+
+  -- O gatilho ao_criar_usuario já criou o perfil; a equipe conhecida recebe nome, papel e áreas da v168.
+  select * into k from perfil_conhecido(v_email);
+  if found then
+    update perfis set nome = k.nome, papel = k.papel, funcao = coalesce(k.funcao, funcao), acessos = k.acessos, amplo = k.amplo where id = v_id;
+  end if;
+  if areas_pessoais_desligadas() then
+    update perfis set acessos = array(select a from unnest(acessos) a where a not in ('gestao','sdr','feedbacks','notas')) where id = v_id;
+  end if;
+  return v_id;
+end $$;
+
+-- Administrador cadastra alguém (Administração → Usuários → Novo usuário).
+create or replace function public.admin_criar_usuario(p_email text, p_codigo text, p_nome text, p_papel text default 'vendedor')
+returns uuid language plpgsql security definer set search_path = public as $$
+begin
+  if not eh_admin() then raise exception 'Somente administradores cadastram usuários.'; end if;
+  if coalesce(trim(p_nome), '') = '' and not exists (select 1 from perfil_conhecido(p_email)) then raise exception 'Informe o nome.'; end if;
+  return _criar_usuario(p_email, p_codigo, coalesce(nullif(trim(p_nome), ''), split_part(p_email, '@', 1)), coalesce(p_papel, 'vendedor'));
+end $$;
+
+-- Administrador redefine o código de alguém. Não vale para administradores
+-- nem para quem tem área restrita: essas pessoas trocam o próprio código.
+create or replace function public.admin_redefinir_codigo(p_usuario uuid, p_codigo text)
+returns void language plpgsql security definer set search_path = public, extensions, auth as $$
+declare v public.perfis;
+begin
+  if not eh_admin() then raise exception 'Somente administradores redefinem códigos.'; end if;
+  if coalesce(length(p_codigo), 0) < 4 then raise exception 'O código precisa ter pelo menos 4 caracteres.'; end if;
+  select * into v from public.perfis where id = p_usuario;
+  if not found then raise exception 'Usuário não encontrado.'; end if;
+  if p_usuario <> auth.uid() and (v.papel = 'admin' or v.acessos && array['gestao','sdr','relatorios']) then
+    raise exception 'O código de administradores e de quem tem área restrita só pode ser trocado pela própria pessoa, em Minha conta.';
+  end if;
+  update auth.users set encrypted_password = crypt(p_codigo, gen_salt('bf')), updated_at = now() where id = p_usuario;
+end $$;
+
+-- Cada pessoa troca o próprio código (Minha conta).
+create or replace function public.alterar_meu_codigo(p_codigo text)
+returns void language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if auth.uid() is null then raise exception 'Entre no portal primeiro.'; end if;
+  if coalesce(length(p_codigo), 0) < 4 then raise exception 'O código precisa ter pelo menos 4 caracteres.'; end if;
+  update auth.users set encrypted_password = crypt(p_codigo, gen_salt('bf')), updated_at = now() where id = auth.uid();
+end $$;
+
+-- Primeiro acesso: só funciona enquanto não houver nenhum administrador,
+-- e só para os e-mails dos administradores previstos (Talles e Thiago).
+create or replace function public.ha_administrador() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfis where papel = 'admin') $$;
+
+create or replace function public.configurar_primeiro_admin(p_email text, p_codigo text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare k record;
+begin
+  perform pg_advisory_xact_lock(424242);
+  if exists (select 1 from perfis where papel = 'admin') then
+    raise exception 'O portal já tem administrador. Entre com seu e-mail e código.';
+  end if;
+  select * into k from perfil_conhecido(p_email);
+  if not found or k.papel <> 'admin' then raise exception 'Este e-mail não está autorizado a fazer o primeiro acesso.'; end if;
+  return _criar_usuario(p_email, p_codigo, k.nome, 'admin');
+end $$;
+
+revoke all on function public._criar_usuario(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.admin_criar_usuario(text, text, text, text) from public, anon;
+revoke all on function public.admin_redefinir_codigo(uuid, text) from public, anon;
+revoke all on function public.alterar_meu_codigo(text) from public, anon;
+revoke all on function public.configurar_primeiro_admin(text, text) from public, authenticated;
+grant execute on function public.admin_criar_usuario(text, text, text, text) to authenticated;
+grant execute on function public.admin_redefinir_codigo(uuid, text) to authenticated;
+grant execute on function public.alterar_meu_codigo(text) to authenticated;
+grant execute on function public.ha_administrador() to anon, authenticated;
+grant execute on function public.configurar_primeiro_admin(text, text) to anon;
+revoke all on function public.perfil_conhecido(text) from public, anon;
+revoke all on function public.areas_pessoais_desligadas() from public, anon;
