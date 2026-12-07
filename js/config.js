@@ -12,7 +12,7 @@
    ===================================================================== */
 export const CONFIG = {
   SUPABASE_URL: 'https://qmqgahurngqotgxaeiso.supabase.co',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFtcWdhaHVybmdxb3RneGFlaXNvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTYzODMsImV4cCI6MjExMjIzMjM4M30.HR1Ty8wn2enBzPyg3FKk9hyA1bbT_aanBbpjkGhRQRE',
 
   NOME_PORTAL: 'Ecossistema ACRO RJ · Comercial',
   FILIAL: 'Gerência Comercial RJ',
