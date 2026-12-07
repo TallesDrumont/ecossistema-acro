@@ -1,0 +1,251 @@
+/* =====================================================================
+   FICHA TÉCNICA SIMPLIFICADA → PROPOSTA TÉCNICA (Word e PDF)
+   Porte do portal v168:
+   • Campos, materiais e opções idênticos (lib/technical-proposal.ts).
+   • O Word é gerado preenchendo o papel timbrado ACRO (.docx) e o PDF
+     sobre o papel timbrado (.pdf) — mesmo gerador do v168
+     (assets/vendor/acro-proposta.min.js), tudo no navegador.
+   • Ao baixar o Word, pergunta se envia para a Biblioteca de Propostas
+     Técnicas (compartilhada com a equipe).
+   • Qualquer perfil logado pode publicar nova versão do papel timbrado
+     (Word + PDF da mesma versão), como no v168.
+   • Os dados da ficha não são salvos como rascunho no portal.
+   ===================================================================== */
+import { db } from '../db.js';
+import { cabecalho } from '../comum.js';
+import { esc, norm, dataBR, hojeISO, toast, erro, modal, confirmar, baixarBlob, dataHoraBR, uid, debounce, abrirArquivo, tamanho } from '../util.js';
+import { ICONES } from '../catalogo.js';
+
+const LIB = '../../assets/vendor/acro-proposta.min.js';
+const MAX_IMG_CAMPO = 4, MAX_IMG = 5 * 1048576, MAX_IMG_TOTAL = 20 * 1048576;
+const TIPOS_IMG = ['image/jpeg', 'image/png', 'image/webp'];
+const DICAS = {
+  client: 'Informe a razão social ou o nome do contratante. Se o processo identificar uma unidade, filial ou área responsável, inclua também essa identificação.',
+  process: 'Informe o número ou código do edital, RFQ, cotação ou solicitação. Acrescente a revisão ou lote quando isso ajudar a identificar o processo.',
+  object: 'Resuma o produto, serviço ou lote solicitado e sua aplicação. Deixe quantidades e parâmetros técnicos para o campo de itens ofertados.',
+  standards: 'Informe normas, desenhos, revisões e requisitos do cliente aplicáveis. Relacione cada referência ao item correspondente e indique como será atendida.',
+};
+
+// Estado da ficha (mantido enquanto o portal estiver aberto).
+let form = null, itens = [], anexos = { items: [], standards: [] }, P = null;
+
+export async function render(el, ctx) {
+  P ||= await import(LIB);
+  form ||= { issueDate: hojeISO(), validity: '30 dias' };
+  const modelo = await db.config('proposta_modelo');
+  const campos01 = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => f.section === 'Identificação da proposta');
+  const obrig = new Set(P.TECHNICAL_PROPOSAL_REQUIRED_KEYS);
+
+  el.innerHTML = cabecalho('Automação comercial · ficha técnica simplificada', 'Proposta Técnica',
+    'Preencha separadamente todos os campos dos tópicos 01 e 02. O portal organiza esses dados no modelo de Proposta Técnica para revisão.',
+    `<button class="btn secondary" id="bib">Biblioteca de Propostas Técnicas</button><button class="btn ghost" id="limpar">Limpar ficha</button>`) + `
+    <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>Modelo de papel timbrado compartilhado</h3>
+      <p class="small muted">${modelo ? `Versão ${modelo.versao} · publicada por ${esc(modelo.por)} em ${dataHoraBR(modelo.em)}` : 'Modelo padrão do portal · usado por toda a equipe'}</p></div>
+      <button class="btn secondary sm" id="atual-modelo">${ICONES.upload} Atualizar modelo da equipe</button></div></div>
+    <form id="ficha" novalidate>
+      <div class="card"><div class="eyebrow">Tópico 01</div><h3>Identificação da proposta</h3><p class="small muted">Dados que identificam o processo, o contratante e a versão da proposta.</p>
+        <div class="form-grid">${campos01.map((f) => `<label class="field"><span>${esc(f.label)}${obrig.has(f.key) ? ' *' : ''}</span>
+          <input class="input" name="${f.key}" type="${f.key === 'issueDate' ? 'date' : 'text'}" value="${esc(form[f.key] || '')}" ${obrig.has(f.key) ? 'required' : ''}>
+          ${DICAS[f.key] ? `<span class="hint">${esc(DICAS[f.key])}</span>` : ''}</label>`).join('')}</div></div>
+      <div class="card"><div class="eyebrow">Tópico 02</div><h3>Solução técnica e especificações</h3><p class="small muted">Produtos ou serviços ofertados e parâmetros técnicos principais.</p>
+        <h4>Itens / produtos / serviços ofertados</h4><div id="itens"></div>
+        <button type="button" class="btn secondary" id="add">${ICONES.mais} Adicionar material</button>
+        ${blocoImagens('items')}
+        <label class="field" style="margin-top:16px"><span>Normas, desenhos e documentos técnicos aplicáveis</span>
+          <textarea class="input" name="standards" placeholder="Informe os dados confirmados; campos em branco constarão como Não informado.">${esc(form.standards || '')}</textarea>
+          <span class="hint">${esc(DICAS.standards)}</span></label>
+        ${blocoImagens('standards')}
+        <p class="small muted">Os dados são organizados para esta emissão e não são salvos como rascunho no portal.</p>
+        <div id="msg"></div>
+        <button class="btn" type="submit">Gerar proposta para revisão</button></div>
+    </form>`;
+
+  const fichaEl = el.querySelector('#ficha');
+  fichaEl.addEventListener('input', (e) => { if (e.target.name) form[e.target.name] = e.target.value; });
+  const box = el.querySelector('#itens');
+  const camposMaterial = (it, grupo) => `<div class="form-grid">${P.TECHNICAL_MATERIAL_FIELD_LABELS[it.material].map((rot) => {
+    const val = it[grupo]?.[rot] ?? '';
+    const ops = P.TECHNICAL_MATERIAL_SELECT_OPTIONS[it.material]?.[rot];
+    const data = `data-v="${grupo}|${esc(rot)}"`;
+    if (it.material === 'OUTROS') return `<label class="field full"><span>${esc(rot)}</span><textarea class="input" ${data} maxlength="8000" placeholder="Descreva as informações necessárias para este material.">${esc(val)}</textarea></label>`;
+    if (ops) return `<label class="field"><span>${esc(rot)}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    return `<label class="field"><span>${esc(rot)}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
+  }).join('')}</div>`;
+  const desenharItens = () => {
+    box.innerHTML = itens.map((it, i) => `<div class="item-row" data-i="${i}">
+      <div class="row"><strong>Material ${i + 1}</strong><span class="spacer"></span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remover material ${i + 1}">Remover</button></div>
+      <div class="form-grid">
+        <label class="field"><span>MATERIAL *</span><select class="input" data-k="material">${['', ...P.TECHNICAL_MATERIAL_OPTIONS].map((m) => `<option ${m === it.material ? 'selected' : ''} value="${esc(m)}">${m || 'Selecione'}</option>`).join('')}</select></label>
+        ${P.requiresCableConformity(it.material) ? `<label class="field"><span>CONFORMIDADE *</span><select class="input" data-k="conformity">${['', 'CONFORME', 'NÃO CONFORME'].map((c) => `<option ${c === it.conformity ? 'selected' : ''} value="${c}">${c || 'Selecione'}</option>`).join('')}</select></label>` : ''}
+      </div>
+      ${it.material ? (P.requiresCableConformity(it.material) && it.conformity === 'NÃO CONFORME'
+        ? `<div class="grid grid-2"><div><h4>CLIENTE</h4>${camposMaterial(it, 'clientValues')}</div><div><h4>ACRO CABOS</h4>${camposMaterial(it, 'acroValues')}</div></div>`
+        : camposMaterial(it, 'values')) : ''}
+    </div>`).join('') || '<p class="small muted">Nenhum material adicionado.</p>';
+    box.querySelectorAll('[data-k]').forEach((inp) => (inp.onchange = (e) => {
+      const i = Number(e.target.closest('[data-i]').dataset.i);
+      itens[i][e.target.dataset.k] = e.target.value; desenharItens();
+    }));
+    box.querySelectorAll('[data-v]').forEach((inp) => (inp.oninput = inp.onchange = (e) => {
+      const i = Number(e.target.closest('[data-i]').dataset.i);
+      const [grupo, rotulo] = e.target.dataset.v.split('|');
+      itens[i][grupo] = { ...itens[i][grupo], [rotulo]: e.target.value };
+    }));
+    box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { itens.splice(Number(b.dataset.rm), 1); desenharItens(); }));
+  };
+  desenharItens();
+
+  // Imagens por tópico (até 4 por tópico, 5 MB cada, 20 MB no total)
+  el.querySelectorAll('[data-img]').forEach((inp) => (inp.onchange = async (e) => {
+    const campo = e.target.dataset.img; const arqs = [...e.target.files]; e.target.value = '';
+    const total = Object.values(anexos).flat().reduce((s, x) => s + x.size, 0);
+    if (anexos[campo].length + arqs.length > MAX_IMG_CAMPO) return toast(`Cada tópico aceita até ${MAX_IMG_CAMPO} imagens.`, 'erro');
+    if (arqs.some((a) => !TIPOS_IMG.includes(a.type))) return toast('Use imagens nos formatos JPG, PNG ou WebP.', 'erro');
+    if (arqs.some((a) => a.size > MAX_IMG)) return toast('Cada imagem pode ter no máximo 5 MB.', 'erro');
+    if (total + arqs.reduce((s, a) => s + a.size, 0) > MAX_IMG_TOTAL) return toast('O total de imagens anexadas à ficha pode ter até 20 MB.', 'erro');
+    try { for (const a of arqs) anexos[campo].push({ id: uid(), name: a.name, type: a.type, size: a.size, dataUrl: await lerDataUrl(a) }); }
+    catch (er) { return erro(er, 'Não foi possível anexar a imagem.'); }
+    render(el, ctx);
+  }));
+  el.querySelectorAll('[data-rmimg]').forEach((b) => (b.onclick = () => { const [c, id] = b.dataset.rmimg.split('|'); anexos[c] = anexos[c].filter((x) => x.id !== id); render(el, ctx); }));
+
+  el.querySelector('#add').onclick = () => { itens.push({ id: uid(), material: '', conformity: '', values: {}, clientValues: {}, acroValues: {} }); desenharItens(); };
+  el.querySelector('#bib').onclick = () => biblioteca(ctx);
+  el.querySelector('#limpar').onclick = async () => { if (await confirmar('Limpar todos os campos da ficha?', { ok: 'Limpar' })) { form = null; itens = []; anexos = { items: [], standards: [] }; render(el, ctx); } };
+  el.querySelector('#atual-modelo').onclick = () => atualizarModelo(ctx, modelo, () => render(el, ctx));
+
+  fichaEl.onsubmit = (ev) => {
+    ev.preventDefault();
+    const msg = el.querySelector('#msg');
+    const falta = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => obrig.has(f.key) && !String(form[f.key] || '').trim());
+    if (falta.length) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios do tópico 01: ${falta.map((f) => esc(f.label)).join(', ')}.</div>`; return; }
+    if (itens.some((it) => !it.material)) { msg.innerHTML = '<div class="alert danger">Selecione o material de cada item adicionado ou remova a linha que ficou vazia.</div>'; return; }
+    if (itens.some((it) => P.requiresCableConformity(it.material) && !it.conformity)) { msg.innerHTML = '<div class="alert danger">Selecione CONFORME ou NÃO CONFORME para cada cabo de aço ou laço adicionado.</div>'; return; }
+    msg.innerHTML = '';
+    const entrada = { ...formParaGerador(), items: itens.map(({ material, conformity, values, clientValues, acroValues }) => ({ material, conformity, values, clientValues, acroValues })) };
+    previa(P.createTechnicalProposal(entrada), ctx, modelo);
+  };
+}
+
+const formParaGerador = () => ({ ...form, issueDate: form.issueDate ? dataBR(form.issueDate) : '' });
+const lerDataUrl = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Não foi possível ler uma das imagens.')); r.readAsDataURL(f); });
+const blocoImagens = (campo) => `<div style="margin-top:8px"><label class="btn ghost sm">${ICONES.mais} Adicionar imagens <span class="small muted">(JPG, PNG ou WebP; até 5 MB cada)</span>
+  <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-img="${campo}"></label>
+  ${anexos[campo].map((x) => `<span class="badge" style="margin:4px">${esc(x.name)} <button type="button" class="btn ghost sm" style="padding:0 4px" data-rmimg="${campo}|${x.id}" aria-label="Remover ${esc(x.name)}">✕</button></span>`).join('')}</div>`;
+
+/** Define de onde o gerador lê o papel timbrado (versão da equipe ou padrão). */
+async function prepararModelo(modelo) {
+  globalThis.__ACRO_MODELO_URLS = modelo
+    ? { docx: await db.urlArquivo('propostas', modelo.docx), pdf: await db.urlArquivo('propostas', modelo.pdf) }
+    : {};
+}
+
+function nomeBase(proposta) {
+  const parte = String(form.process || proposta.title).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proposta-tecnica';
+  return `Proposta-Tecnica-ACRO-${parte}`;
+}
+
+// --------------------------------------------------------------------- prévia
+function previa(proposta, ctx, modelo) {
+  const numSec = { 'Identificação da proposta': '01', 'Solução técnica e especificações': '02' };
+  const m = modal({
+    titulo: 'Prévia da proposta técnica · documento gerado para conferência', largo: true,
+    corpo: `<div class="doc-preview">
+      <div style="text-align:right;font-size:11px;color:#555">ACRO CABOS DE AÇO · ÁREA TÉCNICA</div>
+      <h1>PROPOSTA TÉCNICA</h1><p style="text-align:center"><strong>${esc(proposta.title)}</strong></p>
+      <p style="background:#fff6e0;padding:6px;font-size:11px">Documento preliminar. Revise e complete as informações marcadas como “Não informado” antes da emissão.</p>
+      ${proposta.sections.map((s) => `<h2>${numSec[s.title]}. ${esc(s.title.toUpperCase())}</h2><table>${s.fields.map((f) => {
+        const imgs = anexos[f.key] || [];
+        return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}</td></tr>`;
+      }).join('')}</table>`).join('')}
+      <p style="font-size:10px;color:#666;text-align:center;margin-top:16px">Gerado a partir das informações fornecidas na Ficha Técnica Simplificada.</p></div>`,
+    rodape: '<button class="btn secondary" data-fechar>Editar ficha</button><button class="btn secondary" data-pdf>Baixar PDF</button><button class="btn" data-word>Baixar Word editável</button>',
+  });
+  m.el.querySelector('[data-pdf]').onclick = async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      await prepararModelo(modelo);
+      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), anexos);
+      baixarBlob(new Blob([bytes], { type: 'application/pdf' }), `${nomeBase(proposta)}.pdf`);
+    } catch (e) { erro(e, 'Não foi possível baixar a proposta em PDF.'); }
+    b.disabled = false;
+  };
+  m.el.querySelector('[data-word]').onclick = async (ev) => {
+    const b = ev.currentTarget;
+    const enviar = await confirmar('Se escolher SIM, o Word será compartilhado com os colaboradores do portal e o download será iniciado.', { titulo: 'Deseja enviar o arquivo para biblioteca', ok: 'SIM' });
+    b.disabled = true; b.textContent = 'Gerando…';
+    try {
+      await prepararModelo(modelo);
+      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), anexos);
+      const nome = `${nomeBase(proposta)}.docx`;
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      if (enviar) {
+        try {
+          const caminho = `biblioteca/${uid()}.docx`;
+          await db.enviarArquivo('propostas', caminho, new File([blob], nome, { type: blob.type }));
+          await db.criar('proposta', { tipo: 'biblioteca', visibilidade: 'equipe', dados: { item: form.object || proposta.title, nome, caminho, tamanho: blob.size, cliente: form.client, refCliente: form.process, enviadoPor: ctx.perfil.nome } });
+          toast('Proposta enviada para a biblioteca.');
+        } catch (e) { erro(e, 'Não foi possível enviar a proposta para a biblioteca. O download Word foi iniciado.'); }
+      }
+      baixarBlob(blob, nome);
+    } catch (e) { erro(e, 'Não foi possível baixar a proposta em Word.'); }
+    b.disabled = false; b.textContent = 'Baixar Word editável';
+  };
+}
+
+// --------------------------------------------------------------------- papel timbrado
+function atualizarModelo(ctx, modelo, aoConcluir) {
+  const m = modal({
+    titulo: 'Atualizar modelo de papel timbrado da equipe',
+    corpo: `<p class="muted">Selecione o modelo Word e o papel timbrado PDF da mesma versão. A nova versão passa a ser usada por toda a equipe.</p>
+      <form id="f" class="form-grid"><label class="field full"><span>Modelo Word (.docx)</span><input class="input" type="file" name="docx" accept=".docx" required></label>
+      <label class="field full"><span>Papel timbrado PDF (.pdf)</span><input class="input" type="file" name="pdf" accept=".pdf,application/pdf" required></label></form>
+      <p class="small muted">Arquivos-base do portal: <a href="assets/modelos/acro-papel-timbrado.docx" download>Word</a> · <a href="assets/modelos/acro-papel-timbrado.pdf" download>PDF</a></p>`,
+    rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Publicar nova versão</button>',
+  });
+  m.el.querySelector('[data-ok]').onclick = async () => {
+    const f = m.el.querySelector('#f');
+    const d = f.docx.files[0], p = f.pdf.files[0];
+    if (!d || !p) return toast('Selecione o modelo Word e o papel timbrado PDF da mesma versão.', 'erro');
+    if (!/\.docx$/i.test(d.name) || !/\.pdf$/i.test(p.name)) return toast('Use um arquivo .docx e um .pdf.', 'erro');
+    try {
+      const versao = (modelo?.versao || 1) + 1;
+      const base = `modelo/v${versao}-${uid().slice(0, 8)}`;
+      await db.enviarArquivo('propostas', `${base}/acro-papel-timbrado.docx`, d);
+      await db.enviarArquivo('propostas', `${base}/acro-papel-timbrado.pdf`, p);
+      await db.salvarConfig('proposta_modelo', { versao, docx: `${base}/acro-papel-timbrado.docx`, pdf: `${base}/acro-papel-timbrado.pdf`, por: ctx.perfil.nome, em: new Date().toISOString() });
+      toast(`Modelo v${versao} publicado para toda a equipe.`); m.fechar(); aoConcluir();
+    } catch (e) { erro(e, 'Não foi possível atualizar o papel timbrado.'); }
+  };
+}
+
+// --------------------------------------------------------------------- biblioteca
+async function biblioteca(ctx) {
+  let docs = [];
+  try { docs = await db.registros('proposta', { tipo: 'biblioteca' }); } catch (e) { return erro(e, 'Não foi possível carregar a biblioteca.'); }
+  const m = modal({
+    titulo: 'Biblioteca de Propostas Técnicas', largo: true,
+    corpo: `<p class="small muted">Documentos incluídos por colaboradores ao escolher SIM no download do Word.</p>
+      <input class="input" id="qb" placeholder="Buscar por ITEM, nome do arquivo ou colaborador (ex.: Cabo de aço)" style="margin-bottom:10px"><div id="lb"></div>`,
+  });
+  const desenhar = () => {
+    const q = norm(m.el.querySelector('#qb').value);
+    const l = docs.filter((d) => !q || norm(`${d.dados.item} ${d.dados.nome} ${d.dados.enviadoPor}`).includes(q));
+    m.el.querySelector('#lb').innerHTML = l.length ? `<div class="table-wrap"><table class="tbl responsive"><thead><tr><th>Item</th><th>Arquivo Word</th><th>Enviado por</th><th>Data</th><th></th></tr></thead><tbody>
+      ${l.map((d) => `<tr><td data-label="ITEM"><strong>${esc(d.dados.item || '')}</strong></td><td data-label="Arquivo">${esc(d.dados.nome)}<br><span class="small muted">${tamanho(d.dados.tamanho || 0)}</span></td>
+        <td data-label="Enviado por">${esc(d.dados.enviadoPor || '')}</td><td data-label="Data">${dataHoraBR(d.criado_em)}</td>
+        <td><button class="btn secondary sm" data-b="${d.id}">${ICONES.download} Word</button>${d.dono === ctx.perfil.id || ctx.admin ? `<button class="btn ghost sm" data-x="${d.id}">${ICONES.lixo}</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="empty">Quando alguém escolher SIM ao baixar um Word, o arquivo aparecerá aqui para toda a equipe.</p>';
+    m.el.querySelectorAll('[data-b]').forEach((b) => (b.onclick = async () => {
+      const d = docs.find((x) => x.id === b.dataset.b);
+      try { await abrirArquivo(db.urlArquivo('propostas', d.dados.caminho)); } catch (e) { erro(e, 'Não foi possível baixar o documento Word.'); }
+    }));
+    m.el.querySelectorAll('[data-x]').forEach((b) => (b.onclick = async () => {
+      const d = docs.find((x) => x.id === b.dataset.x);
+      if (!(await confirmar(`Remover "${d.dados.nome}" da biblioteca?`, { perigo: true, ok: 'Remover' }))) return;
+      try { await db.removerArquivo('propostas', d.dados.caminho); await db.apagar(d.id); docs = docs.filter((x) => x !== d); desenhar(); } catch (e) { erro(e); }
+    }));
+  };
+  m.el.querySelector('#qb').oninput = debounce(desenhar);
+  desenhar();
+}
