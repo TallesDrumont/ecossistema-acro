@@ -4,6 +4,8 @@ Portal web da equipe comercial da ACRO RJ. Ele reúne em um só lugar os acessos
 
 Versão 1.1 (dezembro de 2026). Recria o portal antigo (versão 168, publicada em 02/12/2026) a partir do código-fonte dele e dos dossiês do projeto Casa Nova.
 
+**Endereço do portal:** https://tallesdrumont.github.io/ecossistema-acro/
+
 - **Hospedagem:** GitHub Pages, gratuita.
 - **Login e dados:** Supabase, no plano gratuito, sem cartão de crédito.
 - **Bibliotecas:** abertas e já incluídas na pasta `assets/vendor`. O site não depende de CDN nem de chaves de API pagas.
@@ -32,7 +34,7 @@ O passo a passo completo, clique a clique, está em **[docs/PUBLICACAO.md](docs/
 1. Crie um projeto gratuito no Supabase.
 2. Rode `supabase/schema.sql` no SQL Editor.
 3. Copie a *Project URL* e a chave *anon public* para `js/config.js`.
-4. Cadastre os usuários (Authentication → Users → Add user) e rode `supabase/carga-perfis.sql`. Esse arquivo aplica os papéis e as áreas de cada pessoa, como no portal antigo.
+4. Abra o portal: o administrador (Talles ou Thiago) faz o **Primeiro acesso** e escolhe o próprio código. Depois cadastra os colegas em **Administração → Usuários → Novo usuário**, com e-mail e código. Nome, papel e áreas da equipe são aplicados automaticamente, como no portal antigo.
 5. Crie um repositório no GitHub, envie esta pasta e ative o GitHub Pages (Settings → Pages → `main` / root).
 
 ## 3. Como atualizar
@@ -45,7 +47,7 @@ O passo a passo completo, clique a clique, está em **[docs/PUBLICACAO.md](docs/
 | Informe ACRO | **Informe ACRO → Publicar PDF do informe**: o portal lê as notícias do PDF, mostra a prévia e publica |
 | Relatórios (GRAN SERVICE) | Somente a Cristiani, na própria área |
 | Papel timbrado da Proposta Técnica | **Ficha Técnica → Atualizar modelo da equipe** (Word + PDF) |
-| Usuários, papéis e áreas | Portal → **Administração**. Novos usuários entram pelo painel do Supabase. Áreas restritas só podem ser liberadas por quem já as tem. |
+| Usuários, códigos, papéis e áreas | Portal → **Administração → Usuários**: *Novo usuário* (e-mail + código), *Redefinir código* e áreas de cada pessoa. Cada um troca o próprio código clicando nas iniciais, no topo. Áreas restritas só podem ser liberadas por quem já as tem. |
 | Link do Google Forms, assinatura da proposta | Portal → **Administração → Configurações** |
 | Nomes alternativos das planilhas, limites, status | Arquivo `js/config.js`. Depois envie ao GitHub: a página se atualiza sozinha em 1 a 2 minutos. |
 | Código / visual | Arquivos em `js/` e `assets/css/app.css`. Envie ao GitHub do mesmo jeito. |
