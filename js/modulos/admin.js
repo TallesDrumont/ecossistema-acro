@@ -2,8 +2,9 @@
    ADMINISTRAÇÃO — exclusivo do papel "admin".
    Usuários e acessos · Registro de acessos · Auditoria das importações ·
    Configurações gerais.
-   Criar usuário (e-mail + código) é feito no painel do Supabase
-   (Authentication → Users → Add user); o perfil aparece aqui na hora.
+   Cadastro de usuários e redefinição de códigos são feitos aqui mesmo
+   (funções do banco na seção 10 de supabase/schema.sql). O código é
+   guardado só em forma de resumo cifrado: ninguém consegue lê-lo.
    ===================================================================== */
 import { CONFIG } from '../config.js';
 import { db } from '../db.js';
@@ -27,11 +28,14 @@ export async function render(el, ctx) {
 }
 
 // ------------------------------------------------------------------ usuários
+/** Mesma regra do banco (admin_redefinir_codigo): nunca administradores nem quem tem área restrita. */
+const podeRedefinir = (p) => !db.demo && p.papel !== 'admin' && !(p.acessos || []).some(R.restrita);
+
 async function usuarios(c, ctx, recarregar) {
   const perfis = await db.perfis();
   c.innerHTML = `
-    ${db.demo ? '' : `<div class="alert info"><strong>Para cadastrar alguém:</strong> no Supabase, abra Authentication → Users → <em>Add user</em> → <em>Create new user</em>, informe o e-mail corporativo e o código individual como senha e marque “Auto Confirm User”. O perfil aparece nesta lista na hora, com acessos de vendedor; ajuste aqui o papel e as áreas (ou rode <code>supabase/carga-perfis.sql</code>). Para redefinir um código, use “Reset password” / “Update user” no mesmo painel.</div>`}
-    <div class="card"><div class="toolbar"><input class="input search" id="q" placeholder="Buscar nome ou e-mail"></div><div id="t"></div></div>`;
+    <div class="alert info"><strong>Cadastro de colaboradores:</strong> use <em>Novo usuário</em> com o e-mail corporativo e o código de acesso da pessoa (pode ser o mesmo do portal antigo). Quem é da equipe conhecida recebe nome, papel e áreas automaticamente; os demais entram como vendedor e podem ser ajustados aqui. O código fica guardado só em forma cifrada. Para trocar um código esquecido, abra o perfil e use <em>Redefinir código</em>; administradores e quem tem área restrita trocam o próprio código em Minha conta.</div>
+    <div class="card"><div class="toolbar"><input class="input search" id="q" placeholder="Buscar nome ou e-mail"><span class="spacer"></span><button class="btn" id="novo-usuario">+ Novo usuário</button></div><div id="t"></div></div>`;
   const draw = () => {
     const q = norm(c.querySelector('#q').value);
     const l = perfis.filter((p) => !q || norm(`${p.nome} ${p.email}`).includes(q));
@@ -59,8 +63,9 @@ async function usuarios(c, ctx, recarregar) {
           <div class="grid grid-2" style="gap:6px">${VISOES_AMPLAS.map(([k, t]) => `<label class="small row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" name="am_${k}" ${(p.amplo || []).includes(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
           <p class="hint">Administradores já veem todos os vendedores nas áreas não restritas. Ex.: Silvio Silva → todas as visitas e consolidado do setor.</p></fieldset>
       </form><p class="small muted">🔒 Áreas restritas (Painel de Gestão, Gestão SDR, Relatórios): o administrador não entra automaticamente e só quem já tem a área pode concedê-la. Notas privadas continuam invisíveis para todos, inclusive o administrador.</p>`,
-      rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Salvar perfil</button>',
+      rodape: `${podeRedefinir(p) ? '<button class="btn ghost" data-codigo>Redefinir código</button><span class="spacer"></span>' : ''}<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Salvar perfil</button>`,
     });
+    m.el.querySelector('[data-codigo]')?.addEventListener('click', () => redefinirCodigo(p));
     const f = m.el.querySelector('#f');
     m.el.querySelector('#padrao').onclick = () => { const pad = acessosPadrao(f.papel.value); AREAS.filter((a) => !a.restrita).forEach((a) => (f[`ac_${a.id}`].checked = pad.includes(a.id))); };
     m.el.querySelector('[data-ok]').onclick = async () => {
@@ -73,8 +78,50 @@ async function usuarios(c, ctx, recarregar) {
       catch (e) { erro(e, 'Não foi possível salvar o perfil.'); }
     };
   };
+  // Novo usuário: e-mail + código (o banco grava o código já cifrado).
+  c.querySelector('#novo-usuario').onclick = () => {
+    const m = modal({
+      titulo: 'Novo usuário',
+      corpo: `<form id="fn" class="form-grid">
+        <label class="field"><span>Nome (igual ao usado nas planilhas)</span><input class="input" name="nome" placeholder="Ex.: Carolina Conceição"></label>
+        <label class="field"><span>E-mail corporativo</span><input class="input" name="email" type="email" required placeholder="nome.sobrenome@acrocabo.com.br" autocomplete="off"></label>
+        <label class="field"><span>Papel</span><select class="input" name="papel">${opcoes(Object.entries(PAPEIS).filter(([k]) => k !== 'admin'), 'vendedor')}</select></label>
+        <span></span>
+        <label class="field"><span>Código de acesso (mínimo 4 caracteres)</span><input class="input" name="codigo" type="password" minlength="4" required autocomplete="new-password"></label>
+        <label class="field"><span>Repita o código</span><input class="input" name="codigo2" type="password" minlength="4" required autocomplete="new-password"></label>
+      </form><p class="small muted">Colaboradores da equipe conhecida (os 12 do portal antigo) recebem nome, papel e áreas automaticamente, mesmo que os campos acima fiquem diferentes. Áreas restritas continuam sujeitas à regra de concessão.</p>`,
+      rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Cadastrar</button>',
+    });
+    const f = m.el.querySelector('#fn');
+    m.el.querySelector('[data-ok]').onclick = async (ev) => {
+      if (!f.reportValidity()) return;
+      if (f.codigo.value !== f.codigo2.value) return toast('Os dois códigos digitados não são iguais.', 'erro');
+      ev.target.disabled = true;
+      try {
+        await db.criarUsuario({ email: f.email.value.trim().toLowerCase(), codigo: f.codigo.value, nome: f.nome.value.trim(), papel: f.papel.value });
+        toast('Usuário cadastrado. Ele já pode entrar com o e-mail e o código.'); m.fechar(); recarregar();
+      } catch (e) { erro(e, 'Não foi possível cadastrar o usuário.'); ev.target.disabled = false; }
+    };
+  };
   c.querySelector('#q').oninput = debounce(draw);
   draw();
+}
+
+/** Redefinir o código de outra pessoa (não vale para administradores nem áreas restritas). */
+function redefinirCodigo(p) {
+  const m = modal({
+    titulo: `Redefinir código · ${p.nome}`,
+    corpo: `<form id="fr"><label class="field"><span>Novo código (mínimo 4 caracteres)</span><input class="input" name="codigo" type="password" minlength="4" required autocomplete="new-password"></label>
+      <label class="field"><span>Repita o código</span><input class="input" name="codigo2" type="password" minlength="4" required autocomplete="new-password"></label></form>
+      <p class="small muted">Informe o novo código à pessoa e peça que ela o troque em Minha conta no primeiro acesso.</p>`,
+    rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Redefinir</button>',
+  });
+  const f = m.el.querySelector('#fr');
+  m.el.querySelector('[data-ok]').onclick = async () => {
+    if (!f.reportValidity()) return;
+    if (f.codigo.value !== f.codigo2.value) return toast('Os dois códigos digitados não são iguais.', 'erro');
+    try { await db.redefinirCodigo(p.id, f.codigo.value); toast('Código redefinido.'); m.fechar(); } catch (e) { erro(e, 'Não foi possível redefinir o código.'); }
+  };
 }
 
 // ------------------------------------------------------------------ log de acessos
