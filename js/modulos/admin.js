@@ -85,11 +85,11 @@ async function usuarios(c, ctx, recarregar) {
       corpo: `<form id="fn" class="form-grid">
         <label class="field"><span>Nome (igual ao usado nas planilhas)</span><input class="input" name="nome" placeholder="Ex.: Carolina Conceição"></label>
         <label class="field"><span>E-mail corporativo</span><input class="input" name="email" type="email" required placeholder="nome.sobrenome@acrocabo.com.br" autocomplete="off"></label>
-        <label class="field"><span>Papel</span><select class="input" name="papel">${opcoes(Object.entries(PAPEIS).filter(([k]) => k !== 'admin'), 'vendedor')}</select></label>
+        <label class="field"><span>Papel</span><select class="input" name="papel">${opcoes(Object.entries(PAPEIS), 'vendedor')}</select></label>
         <span></span>
         <label class="field"><span>Código de acesso (mínimo 4 caracteres)</span><input class="input" name="codigo" type="password" minlength="4" required autocomplete="new-password"></label>
         <label class="field"><span>Repita o código</span><input class="input" name="codigo2" type="password" minlength="4" required autocomplete="new-password"></label>
-      </form><p class="small muted">Colaboradores da equipe conhecida (os 12 do portal antigo) recebem nome, papel e áreas automaticamente, mesmo que os campos acima fiquem diferentes. Áreas restritas continuam sujeitas à regra de concessão.</p>`,
+      </form><p class="small muted">Colaboradores da equipe conhecida (os 12 do portal antigo) recebem nome, papel e áreas automaticamente, mesmo que os campos acima fiquem diferentes. Áreas restritas continuam sujeitas à regra de concessão.</p><p class="small muted"><strong>Administrador</strong> vê os dados de todos os vendedores nas áreas não restritas, cadastra pessoas e altera perfis. Não entra em Gestão, SDR, Relatórios, Feedbacks nem Notas de outras pessoas.</p>`,
       rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn" data-ok>Cadastrar</button>',
     });
     const f = m.el.querySelector('#fn');
