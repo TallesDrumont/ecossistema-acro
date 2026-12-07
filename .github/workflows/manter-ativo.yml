@@ -1,0 +1,24 @@
+# Mantém o banco gratuito do Supabase ativo.
+# O plano gratuito pausa projetos sem uso por 7 dias; este agendamento faz
+# uma consulta leve duas vezes por semana. Gratuito no GitHub Actions.
+# Não precisa de configuração: lê a Project URL e a chave anon pública
+# direto de js/config.js (as mesmas que o site já usa).
+name: Manter Supabase ativo
+on:
+  schedule:
+    - cron: '17 11 * * 1,4'   # segundas e quintas, 08:17 de Brasília
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: js/config.js
+          sparse-checkout-cone-mode: false
+      - name: Consulta leve ao banco
+        run: |
+          URL=$(grep -oP "SUPABASE_URL:\s*'\K[^']*" js/config.js || true)
+          KEY=$(grep -oP "SUPABASE_ANON_KEY:\s*'\K[^']*" js/config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Portal em modo demonstração; nada a fazer."; exit 0; fi
+          curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}'
