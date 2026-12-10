@@ -40,9 +40,8 @@ export const CONFIG = {
   APELIDOS: {
     'Talles Drumont': 'Talles Silva',
     'Carolina Carneiro': 'Carolina Conceição', 'Carolina': 'Carolina Conceição', 'Carol': 'Carolina Conceição',
-    'Romulo Batista': 'Rômulo Pestana', 'Romulo': 'Rômulo Pestana',
-    // Nome do vendedor no DBC (ERP) — confirmado pelo Talles em 09/12/2026.
-    'Romulo Silva': 'Rômulo Pestana', 'Rômulo Silva': 'Rômulo Pestana',
+    // No portal publicado o perfil é "Romulo Silva", o mesmo nome do DBC (ERP) — confirmado em 10/12/2026.
+    'Romulo Batista': 'Romulo Silva', 'Romulo': 'Romulo Silva', 'Rômulo Pestana': 'Romulo Silva',
     'Cristiani Ramons': 'Cristiani Ramos', 'Cristiani': 'Cristiani Ramos', 'Cris': 'Cristiani Ramos',
     'Carlos': 'Carlos Oliveira', 'Jonatan': 'Jonatan Souza', 'Tamara': 'Tamara Pereira',
     'Thiago': 'Thiago Abreu', 'Ana': 'Ana Freitas',
