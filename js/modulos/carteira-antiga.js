@@ -62,8 +62,15 @@ const dataISO = (v) => {
 };
 const valorTexto = (v) => (typeof v === 'number' && Number.isFinite(v) ? brl(v) : txt(v));
 const palavras = (s) => ` ${norm(s).replace(/[^A-Z0-9]+/g, ' ').trim()} `;
-/** Palavras que não identificam uma empresa (não servem para sugerir o cliente de um plano). */
-const GENERICAS = new Set(['DE', 'DO', 'DA', 'DOS', 'DAS', 'E', 'THE', 'RIO', 'BASE', 'ACRO', 'CABOS', 'CIA', 'GRUPO', 'BRASIL', 'CLIENTE', 'NOVA', 'NOVO']);
+/** Palavras que não identificam uma empresa: cidades, termos de ramo e de rotina comercial.
+ *  Não servem para sugerir o cliente de um plano (ex.: "Macaé" no campo Onde). */
+const GENERICAS = new Set([
+  'DE', 'DO', 'DA', 'DOS', 'DAS', 'E', 'THE', 'VIA', 'BASE', 'ACRO', 'CABOS', 'CIA', 'GRUPO', 'BRASIL', 'CLIENTE', 'NOVA', 'NOVO',
+  'RIO', 'JANEIRO', 'MACAE', 'NITEROI', 'CAMPOS', 'SAO', 'PAULO', 'SANTOS', 'VITORIA', 'BAHIA',
+  'EMPRESA', 'EMPRESAS', 'SERVICO', 'SERVICOS', 'COMERCIO', 'COMERCIAL', 'INDUSTRIA', 'CONSTRUTORA', 'ENGENHARIA',
+  'LOGISTICA', 'TRANSPORTES', 'OFFSHORE', 'MARINE', 'NAVAL', 'PETROLEO', 'OLEO', 'GAS',
+  'PROJETO', 'CONTATO', 'VISITA', 'PROPOSTA', 'TESTE', 'CARGA', 'PROSPECCAO', 'COORDENADORES',
+]);
 
 /** Localiza o índice de cada coluna no cabeçalho (comparação sem acento, pelo começo do rótulo). */
 function colunas(cab, defs) {
@@ -161,21 +168,26 @@ function localizar(idx, v, l) {
   return null;
 }
 
-/** Sugere a conta de um plano sem cliente: empresa da carteira citada em "Onde", no título ou no texto. */
-function sugerirConta(p, contas) {
-  const grupos = (texto) => {
-    const t = palavras(texto), gs = new Map();
-    for (const c of contas) {
+/**
+ * Sugere a conta de um plano sem cliente. Procura, nesta ordem, no título do plano, no campo Onde
+ * e no texto todo: 1) o nome completo de uma conta da carteira (o mais longo vence);
+ * 2) a primeira palavra do nome de uma conta, se só uma empresa for citada (palavras genéricas não contam).
+ */
+export function sugerirConta(p, contas) {
+  const nomes = contas.map((c) => ({ c, n: palavras(c.dados.nome).trim() })).filter((x) => x.n);
+  for (const texto of [p.oque, p.onde, `${p.oque} ${p.onde} ${p.porque} ${p.como} ${p.obs}`]) {
+    const t = palavras(texto);
+    const exatos = nomes.filter((x) => x.n.length >= 3 && !GENERICAS.has(x.n) && t.includes(` ${x.n} `))
+      .sort((a, b) => b.n.length - a.n.length);
+    if (exatos.length) return exatos[0].c;
+    const gs = new Map();
+    for (const { c, n } of nomes) {
       // Primeira palavra do nome; se for curta demais ("C-INNOVATION"), as duas primeiras.
-      const ps = palavras(c.dados.nome).trim().split(' ');
+      const ps = n.split(' ');
       const w = ps[0].length >= 3 ? ps[0] : ps.slice(0, 2).join(' ');
       if (!w || w.length < 3 || GENERICAS.has(w) || !t.includes(` ${w} `)) continue;
       gs.set(w, [...(gs.get(w) || []), c]);
     }
-    return gs;
-  };
-  for (const texto of [p.onde, p.oque, `${p.oque} ${p.onde} ${p.porque} ${p.como} ${p.obs}`]) {
-    const gs = grupos(texto);
     if (gs.size === 1) return [...gs.values()][0].sort((a, b) => a.dados.nome.length - b.dados.nome.length)[0];
     if (gs.size > 1) return null;
   }
