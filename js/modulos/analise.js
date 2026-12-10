@@ -21,6 +21,7 @@ import {
 import { ICONES } from '../catalogo.js';
 import { painelRitmo, importarRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
 import { importarCarteiraERP, indicadoresERP, erpDaConta, situacaoERP, exportarCarteira, FAIXAS, faixaDe, carregarQuarentena, verQuarentena, temIndicadorCliente } from './carteira.js';
+import { importarPortalAntigo } from './carteira-antiga.js';
 
 const ABAS = [['mes', 'Desempenho do mês'], ['semanal', 'Faturamento semanal'], ['carteira', 'Carteira de clientes'], ['planos', 'Planos de ação'], ['anual', 'Faturamento anual']];
 const ABAS_APRENDIZ = ['carteira', 'planos'];
@@ -389,7 +390,8 @@ async function abaCarteira(p, ctx, redesenhar) {
         Vendedores alteram Status e Observação. Administradores podem editar todos os campos.</p>
         ${atualizado ? `<p class="small">Carteira atualizada em <strong>${dataHoraBR(atualizado.em)}</strong> por ${esc(atualizado.por || '—')} (${esc(atualizado.arquivo || '')}).${atualizado.indicadoresEm ? ` Indicadores do ERP de ${dataBR(atualizado.indicadoresEm)}.` : ''}</p>` : comValores ? '<p class="small muted">Os indicadores do ERP aparecem depois da primeira atualização pela planilha Carteira.</p>' : ''}
         ${quar.linhas.length ? `<div class="alert warn small">${num(quar.linhas.length)} registros da última atualização estão em quarentena, fora das carteiras. <button class="btn ghost sm" id="ver-quar">Ver quarentena</button></div>` : ''}
-        <div class="row">${ctx.admin ? `<button class="btn" id="imp-cart">${ICONES.upload} Atualizar carteira (planilha do ERP)</button>` : ''}
+        <div class="row">${ctx.admin ? `<button class="btn" id="imp-cart">${ICONES.upload} Atualizar carteira (planilha do ERP)</button>
+          <button class="btn secondary" id="imp-antigo">${ICONES.upload} Status e planos do portal antigo</button>` : ''}
           <button class="btn secondary" id="exp-cart">${ICONES.download} Exportar lista</button>
           <button class="btn secondary" id="hist-cart">Ver histórico</button></div>
         ${comValores && comIndCli.length ? `<div class="eyebrow" style="margin-top:14px">Clientes por tempo sem faturar</div>${barras(porFaixa)}` : ''}</div>
@@ -444,6 +446,7 @@ async function abaCarteira(p, ctx, redesenhar) {
   p.querySelector('#exp-cart').onclick = () => exportarCarteira(filtrar().map((r) => ({ r, classif: classif(r) })), erp, comValores,
     `Carteira_${(filtroV() || 'todos').replace(/\s+/g, '_')}.xlsx`).catch((x) => erro(x));
   p.querySelector('#imp-cart')?.addEventListener('click', () => importarCarteiraERP(ctx, todos, redesenhar));
+  p.querySelector('#imp-antigo')?.addEventListener('click', () => importarPortalAntigo(ctx, redesenhar));
   p.querySelector('#ver-quar')?.addEventListener('click', () => verQuarentena(quar));
   desenhar();
 }
