@@ -189,17 +189,39 @@ export async function xlsxLib() {
 }
 
 /** Lê um arquivo Excel e devolve { abas: { nome: linhas[][] } }. */
-export async function lerExcel(arquivo, limiteMB = CONFIG.LIMITE_EXCEL_MB) {
+export async function lerExcel(arquivo, limiteMB = CONFIG.LIMITE_EXCEL_MB, { aparar = false } = {}) {
   if (!arquivo) throw new Error('Selecione um arquivo Excel.');
   if (!/\.(xlsx|xlsm|xls|csv)$/i.test(arquivo.name)) throw new Error('Selecione um arquivo .xlsx, .xls ou .csv.');
   if (arquivo.size > limiteMB * 1024 * 1024) throw new Error(`O arquivo deve ter até ${limiteMB} MB.`);
   const XLSX = await xlsxLib();
   const wb = XLSX.read(await arquivo.arrayBuffer(), { type: 'array', cellDates: true });
-  const abas = {};
+  const abas = {}, aparadas = {};
   for (const nome of wb.SheetNames) {
+    if (aparar) aparadas[nome] = apararLinhasSoltas(XLSX, wb.Sheets[nome]);
     abas[nome] = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: true, defval: null, blankrows: false });
   }
-  return { abas, nomes: wb.SheetNames };
+  return { abas, nomes: wb.SheetNames, aparadas };
+}
+
+/**
+ * Corta, no fim da aba, as linhas com no máximo uma célula preenchida (ex.: uma coluna
+ * preenchida até a linha 1.048.576 do Excel). Devolve quantas linhas foram cortadas.
+ */
+function apararLinhasSoltas(XLSX, ws) {
+  if (!ws || !ws['!ref'] || Array.isArray(ws)) return 0;
+  const r = XLSX.utils.decode_range(ws['!ref']);
+  if (r.e.r - r.s.r < 1000) return 0;
+  const cont = new Uint8Array(r.e.r + 1);
+  for (const k of Object.keys(ws)) {
+    if (k[0] === '!') continue;
+    const c = ws[k];
+    if (c && c.v !== undefined && c.v !== null && String(c.v).trim() !== '') { const lin = XLSX.utils.decode_cell(k).r; if (cont[lin] < 2) cont[lin]++; }
+  }
+  let ultima = r.e.r;
+  while (ultima > r.s.r && cont[ultima] < 2) ultima--;
+  const cortadas = r.e.r - ultima;
+  if (cortadas > 0) ws['!ref'] = XLSX.utils.encode_range({ s: r.s, e: { r: ultima, c: r.e.c } });
+  return cortadas;
 }
 
 /**

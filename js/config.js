@@ -41,11 +41,18 @@ export const CONFIG = {
     'Talles Drumont': 'Talles Silva',
     'Carolina Carneiro': 'Carolina Conceição', 'Carolina': 'Carolina Conceição', 'Carol': 'Carolina Conceição',
     'Romulo Batista': 'Rômulo Pestana', 'Romulo': 'Rômulo Pestana',
+    // Nome do vendedor no DBC (ERP) — confirmado pelo Talles em 09/12/2026.
+    'Romulo Silva': 'Rômulo Pestana', 'Rômulo Silva': 'Rômulo Pestana',
     'Cristiani Ramons': 'Cristiani Ramos', 'Cristiani': 'Cristiani Ramos', 'Cris': 'Cristiani Ramos',
     'Carlos': 'Carlos Oliveira', 'Jonatan': 'Jonatan Souza', 'Tamara': 'Tamara Pereira',
     'Thiago': 'Thiago Abreu', 'Ana': 'Ana Freitas',
     'Janilson Marques': 'Janailson Marques', 'Thais Dordnones': 'Thais Dordenones',
   },
+
+  // Carteira (planilha do DBC): vendedores cujas linhas são excluídas por regra —
+  // não entram em carteira, não aparecem na quarentena; só contam na conferência dos totais.
+  // Decisão do Talles em 10/12/2026.
+  CARTEIRA_VENDEDORES_EXCLUIDOS: ['Thais Dordenones'],
 
   // Visitas compartilhadas com toda a equipe (vendedores de fora do portal), como no v168.
   VISITAS_COMPARTILHADAS: ['Janailson Marques', 'Thais Dordenones'],
