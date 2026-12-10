@@ -16,10 +16,11 @@ import { db } from '../db.js';
 import { cabecalho, abrirImportador, resolverNome, seletorVendedor, abrirHistorico, tabelaPrevia, vendedores } from '../comum.js';
 import {
   esc, norm, brl, brlCurto, pct, num, paraNumero, nomeMes, mesAtual, MESES, lerExcel, hojeISO,
-  modal, lerForm, toast, erro, confirmar, opcoes, debounce, paginar, barras, dataBR,
+  modal, lerForm, toast, erro, confirmar, opcoes, debounce, paginar, barras, dataBR, dataHoraBR,
 } from '../util.js';
 import { ICONES } from '../catalogo.js';
 import { painelRitmo, importarRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
+import { importarCarteiraERP, indicadoresERP, erpDaConta, situacaoERP, exportarCarteira, FAIXAS, faixaDe, carregarQuarentena, verQuarentena } from './carteira.js';
 
 const ABAS = [['mes', 'Desempenho do mês'], ['semanal', 'Faturamento semanal'], ['carteira', 'Carteira de clientes'], ['planos', 'Planos de ação'], ['anual', 'Faturamento anual']];
 const ABAS_APRENDIZ = ['carteira', 'planos'];
@@ -343,64 +344,105 @@ function importarMensal(ctx, aoConcluir) {
 // =====================================================================
 // ABA 3 — CARTEIRA DE CLIENTES E PROSPECTS
 // =====================================================================
+// Atualização pelo modelo do ERP (Carteira.xlsx): ver modulos/carteira.js.
 async function abaCarteira(p, ctx, redesenhar) {
   const todos = await db.registros('analise', { tipo: 'carteira' });
   const planos = await db.registros('analise', { tipo: 'plano' });
   const anual = (await db.bases('analise', { tipo: 'anual', referencia: 'atual' })).flatMap((b) => b.linhas.map((l) => ({ ...l, vendedor: b.responsavel })));
+  const { mapa: erp, atualizado } = await indicadoresERP(ctx);
+  const quar = await carregarQuarentena(ctx);
+  const comValores = !ctx.aprendiz;
   const taPor = new Map(anual.map((a) => [`${a.vendedor}|${a.codigo}`, a.ta]));
   let itens = filtroV() ? todos.filter((r) => r.responsavel === filtroV()) : todos;
   const comPlano = new Set(planos.map((pl) => pl.dados.clienteId));
   const classif = (r) => r.dados.classificacao || taPor.get(`${r.responsavel}|${r.dados.codigo}`) || '';
+  const tipoDe = (r) => r.dados.tipo || 'Cliente';
+  const e = (r) => erpDaConta(erp, r);
+  const verVendedor = ctx.veTudo('analise') || ctx.aprendiz;
 
+  const clientes = itens.filter((r) => tipoDe(r) === 'Cliente');
+  const prospects = itens.filter((r) => tipoDe(r) === 'Prospect');
   const porStatus = CONFIG.STATUS_CARTEIRA.map((s) => ({ rotulo: s, valor: itens.filter((r) => r.dados.status === s).length }));
   porStatus.push({ rotulo: 'Sem status', valor: itens.filter((r) => !r.dados.status).length });
+  const porFaixa = FAIXAS.map(([id, rot]) => ({ rotulo: rot, valor: clientes.filter((r) => faixaDe(e(r)?.diasSemFat) === id && e(r)).length }));
+  const ativos = clientes.filter((r) => ['ate90', '91a180'].includes(faixaDe(e(r)?.diasSemFat)) && e(r)).length;
+  const restritos = clientes.filter((r) => e(r)?.restricao).length;
+  const comOrc = prospects.filter((r) => e(r)?.qtOrc > 0);
+  const valorOrc = comOrc.reduce((s, r) => s + (Number(e(r).valorOrc) || 0), 0);
 
   p.innerHTML = `
     <div class="grid grid-2" style="margin-bottom:16px">
       <div class="card"><div class="eyebrow">Distribuição da carteira</div>
         <div class="grid" style="grid-template-columns:repeat(3,1fr);margin:8px 0 12px">
           <div class="kpi"><div class="lbl">Contas</div><div class="val">${num(itens.length)}</div></div>
-          <div class="kpi"><div class="lbl">Clientes</div><div class="val">${num(itens.filter((r) => norm(r.dados.tipo) === 'CLIENTE').length)}</div></div>
-          <div class="kpi"><div class="lbl">Prospects</div><div class="val">${num(itens.filter((r) => norm(r.dados.tipo) === 'PROSPECT').length)}</div></div></div>
+          <div class="kpi"><div class="lbl">Clientes</div><div class="val">${num(clientes.length)}</div></div>
+          <div class="kpi"><div class="lbl">Prospects</div><div class="val">${num(prospects.length)}</div></div></div>
+        ${comValores && erp.size ? `<div class="grid" style="grid-template-columns:repeat(3,1fr);margin:0 0 12px">
+          <div class="kpi"><div class="lbl">Clientes ativos (até 180 dias)</div><div class="val">${num(ativos)}</div></div>
+          <div class="kpi"><div class="lbl">Restrição de crédito</div><div class="val">${num(restritos)}</div></div>
+          <div class="kpi"><div class="lbl">Prospects com orçamento</div><div class="val">${num(comOrc.length)}</div><div class="small muted">${brlCurto(valorOrc)}</div></div></div>` : ''}
         ${barras(porStatus)}</div>
       <div class="card"><h3>Carteira de clientes e prospects</h3>
-        <p class="small muted">${ctx.veTudo('analise') || ctx.aprendiz ? 'Consulta a todas as carteiras. Registre planos de ação pelas empresas.' : 'Visão restrita aos seus clientes e prospects.'}<br>
+        <p class="small muted">${verVendedor ? 'Consulta a todas as carteiras. Registre planos de ação pelas empresas.' : 'Visão restrita aos seus clientes e prospects.'}<br>
         Vendedores alteram Status e Observação. Administradores podem editar todos os campos.</p>
-        <div class="row">${ctx.admin ? `<button class="btn" id="imp-cart">${ICONES.upload} Atualizar carteira de clientes e prospects</button>` : ''}
-          <button class="btn secondary" id="hist-cart">Ver histórico</button></div></div>
+        ${atualizado ? `<p class="small">Carteira atualizada em <strong>${dataHoraBR(atualizado.em)}</strong> por ${esc(atualizado.por || '—')} (${esc(atualizado.arquivo || '')}).${atualizado.indicadoresEm ? ` Indicadores do ERP de ${dataBR(atualizado.indicadoresEm)}.` : ''}</p>` : comValores ? '<p class="small muted">Os indicadores do ERP aparecem depois da primeira atualização pela planilha Carteira.</p>' : ''}
+        ${quar.linhas.length ? `<div class="alert warn small">${num(quar.linhas.length)} registros da última atualização estão em quarentena, fora das carteiras. <button class="btn ghost sm" id="ver-quar">Ver quarentena</button></div>` : ''}
+        <div class="row">${ctx.admin ? `<button class="btn" id="imp-cart">${ICONES.upload} Atualizar carteira (planilha do ERP)</button>` : ''}
+          <button class="btn secondary" id="exp-cart">${ICONES.download} Exportar lista</button>
+          <button class="btn secondary" id="hist-cart">Ver histórico</button></div>
+        ${comValores && erp.size ? `<div class="eyebrow" style="margin-top:14px">Clientes por tempo sem faturar</div>${barras(porFaixa)}` : ''}</div>
     </div>
     <div class="card">
       <div class="toolbar">
-        <input class="input search" id="busca" placeholder="Buscar empresa, código ou observação">
+        <input class="input search" id="busca" placeholder="Buscar empresa, código, telefone ou observação">
+        <select class="input" id="ftp">${opcoes(['Cliente', 'Prospect'], '', 'Clientes e prospects')}</select>
         <select class="input" id="fst">${opcoes([...CONFIG.STATUS_CARTEIRA, ['__sem', 'Sem status']], '', 'Filtrar por status')}</select>
         <select class="input" id="fcl">${opcoes([...CONFIG.CLASSIFICACOES, ['__sem', 'Não classificado']], '', 'Filtrar por classificação')}</select>
-        <label class="small row" style="gap:6px"><input type="checkbox" id="fpl"> Somente clientes com plano de ação</label>
+        ${comValores ? `<select class="input" id="ffx">${opcoes(FAIXAS.map(([id, rot]) => [id, rot]), '', 'Tempo sem faturar')}</select>
+        <select class="input" id="ord">${opcoes([['nome', 'Ordenar por nome'], ['dias', 'Mais tempo sem faturar'], ['valor', 'Maior valor (fat./orç.)']], 'nome')}</select>
+        <label class="small row" style="gap:6px"><input type="checkbox" id="frc"> Com restrição de crédito</label>` : ''}
+        <label class="small row" style="gap:6px"><input type="checkbox" id="fpl"> Somente com plano de ação</label>
       </div><div id="tab"></div></div>`;
 
-  const desenhar = () => {
-    const q = norm(p.querySelector('#busca').value);
-    const st = p.querySelector('#fst').value, cl = p.querySelector('#fcl').value, pl = p.querySelector('#fpl').checked;
-    const l = itens.filter((r) => (!q || norm(`${r.dados.nome} ${r.dados.codigo} ${r.dados.observacao}`).includes(q))
+  const v = (s) => p.querySelector(s)?.value || '';
+  const filtrar = () => {
+    const q = norm(v('#busca'));
+    const tp = v('#ftp'), st = v('#fst'), cl = v('#fcl'), fx = v('#ffx'), ord = v('#ord') || 'nome';
+    const pl = p.querySelector('#fpl').checked, rc = p.querySelector('#frc')?.checked;
+    const valor = (r) => { const x = e(r); return x ? Number(tipoDe(r) === 'Prospect' ? x.valorOrc : x.valorUltFat) || 0 : 0; };
+    const dias = (r) => { const x = e(r); return x && x.diasSemFat !== null && x.diasSemFat !== undefined ? x.diasSemFat : -1; };
+    return itens.filter((r) => (!q || norm(`${r.dados.nome} ${r.dados.codigo} ${r.dados.telefone || ''} ${r.dados.observacao}`).includes(q))
+      && (!tp || tipoDe(r) === tp)
       && (!st || (st === '__sem' ? !r.dados.status : r.dados.status === st))
-      && (!cl || (cl === '__sem' ? !classif(r) : classif(r) === cl)) && (!pl || comPlano.has(r.id)))
-      .sort((a, b) => (a.dados.nome || '').localeCompare(b.dados.nome || ''));
+      && (!cl || (cl === '__sem' ? !classif(r) : classif(r) === cl)) && (!pl || comPlano.has(r.id))
+      && (!fx || (tipoDe(r) === 'Cliente' && e(r) && faixaDe(e(r).diasSemFat) === fx))
+      && (!rc || e(r)?.restricao))
+      .sort((a, b) => (ord === 'dias' ? dias(b) - dias(a) : ord === 'valor' ? valor(b) - valor(a) : 0) || (a.dados.nome || '').localeCompare(b.dados.nome || ''));
+  };
+  const desenhar = () => {
+    const l = filtrar();
     const pg = paginar(l, estado.paginaCart);
     p.querySelector('#tab').innerHTML = l.length ? `<div class="table-wrap"><table class="tbl responsive"><thead><tr>
-      ${ctx.veTudo('analise') || ctx.aprendiz ? '<th>Vendedor</th>' : ''}<th>Código</th><th>Empresa</th><th>Tipo</th><th>Classificação</th><th>Status</th><th>Observação</th><th></th></tr></thead><tbody>
-      ${pg.itens.map((r) => `<tr>${ctx.veTudo('analise') || ctx.aprendiz ? `<td data-label="Vendedor">${esc(r.responsavel)}</td>` : ''}<td data-label="Código">${esc(r.dados.codigo || '—')}</td>
-        <td data-label="Empresa"><strong>${esc(r.dados.nome)}</strong>${comPlano.has(r.id) ? ' <span class="badge lime">plano</span>' : ''}</td><td data-label="Tipo">${esc(r.dados.tipo || '')}</td>
+      ${verVendedor ? '<th>Vendedor</th>' : ''}<th>Código</th><th>Empresa</th><th>Tipo</th>${comValores ? '<th>Situação no ERP</th>' : ''}<th>Classificação</th><th>Status</th><th>Observação</th><th></th></tr></thead><tbody>
+      ${pg.itens.map((r) => { const x = e(r); return `<tr>${verVendedor ? `<td data-label="Vendedor">${esc(r.responsavel)}</td>` : ''}<td data-label="Código">${esc(r.dados.codigo || '—')}</td>
+        <td data-label="Empresa"><strong>${esc(r.dados.nome)}</strong>${comPlano.has(r.id) ? ' <span class="badge lime">plano</span>' : ''}${x?.restricao ? ' <span class="badge danger">restr. crédito</span>' : ''}
+          ${r.dados.telefone ? `<div class="small muted">${r.dados.ddd ? `(${esc(r.dados.ddd)}) ` : ''}${esc(r.dados.telefone)}</div>` : ''}</td>
+        <td data-label="Tipo">${esc(tipoDe(r))}</td>${comValores ? `<td data-label="Situação no ERP">${situacaoERP(r, x)}</td>` : ''}
         <td data-label="Classificação">${esc(classif(r) || 'Não classificado')}</td><td data-label="Status">${r.dados.status ? `<span class="badge info">${esc(r.dados.status)}</span>` : '—'}</td>
         <td data-label="Observação" class="small">${esc(r.dados.observacao || '')}</td>
-        <td>${ctx.aprendiz ? '' : `<button class="btn ghost sm" data-ed="${r.id}" title="Editar">${ICONES.editar}</button>`}<button class="btn ghost sm" data-pl="${r.id}" title="Criar plano de ação">5W2H</button></td></tr>`).join('')}
+        <td>${ctx.aprendiz ? '' : `<button class="btn ghost sm" data-ed="${r.id}" title="Editar">${ICONES.editar}</button>`}<button class="btn ghost sm" data-pl="${r.id}" title="Criar plano de ação">5W2H</button></td></tr>`; }).join('')}
       </tbody></table></div>${pg.html}` : `<p class="empty">${todos.length ? 'Nenhuma conta para os filtros.' : 'A carteira ainda não foi carregada.'}</p>`;
     p.querySelectorAll('[data-pag]').forEach((b) => (b.onclick = () => { estado.paginaCart = Number(b.dataset.pag); desenhar(); }));
     p.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => editarConta(itens.find((r) => r.id === b.dataset.ed), ctx, redesenhar)));
     p.querySelectorAll('[data-pl]').forEach((b) => (b.onclick = () => editarPlano(null, ctx, redesenhar, itens.find((r) => r.id === b.dataset.pl))));
   };
   p.querySelector('#busca').oninput = debounce(() => { estado.paginaCart = 1; desenhar(); });
-  ['#fst', '#fcl', '#fpl'].forEach((s) => (p.querySelector(s).onchange = () => { estado.paginaCart = 1; desenhar(); }));
+  ['#ftp', '#fst', '#fcl', '#ffx', '#ord', '#frc', '#fpl'].forEach((s) => { const x = p.querySelector(s); if (x) x.onchange = () => { estado.paginaCart = 1; desenhar(); }; });
   p.querySelector('#hist-cart').onclick = () => abrirHistorico({ modulo: 'analise', tipo: 'carteira' }, 'Histórico da carteira', (d) => d?.nome);
-  p.querySelector('#imp-cart')?.addEventListener('click', () => importarCarteira(ctx, todos, redesenhar));
+  p.querySelector('#exp-cart').onclick = () => exportarCarteira(filtrar().map((r) => ({ r, classif: classif(r) })), erp, comValores,
+    `Carteira_${(filtroV() || 'todos').replace(/\s+/g, '_')}.xlsx`).catch((x) => erro(x));
+  p.querySelector('#imp-cart')?.addEventListener('click', () => importarCarteiraERP(ctx, todos, redesenhar));
+  p.querySelector('#ver-quar')?.addEventListener('click', () => verQuarentena(quar));
   desenhar();
 }
 
@@ -425,70 +467,6 @@ function editarConta(r, ctx, redesenhar) {
     try { await db.atualizar(r.id, { dados: { ...r.dados, ...v } }); toast('Registro atualizado com sucesso.'); m.fechar(); redesenhar(); }
     catch (e) { erro(e, 'Não foi possível salvar a alteração.'); }
   };
-}
-
-/** Importação da carteira: uma aba por vendedor (Vendedor, Código, Nome, Tipo). */
-function importarCarteira(ctx, existentes, redesenhar) {
-  abrirImportador({
-    titulo: 'Atualizar carteira de clientes e prospects',
-    descricao: 'Use uma aba por vendedor. Abas sem linhas mantêm a carteira daquele vendedor inalterada. O pareamento usa vendedor + Código; sem código, usa vendedor + nome. Status, observações, classificação e planos de ação são preservados nas contas correspondentes.',
-    campos: [
-      { campo: 'vendedor', rotulos: ['Vendedor'], obrigatorio: true },
-      { campo: 'codigo', rotulos: ['Código', 'Codigo', 'ID Cliente'] },
-      { campo: 'nome', rotulos: ['Nome', 'Nome na carteira', 'Cliente'], obrigatorio: true },
-      { campo: 'tipo', rotulos: ['Tipo'] },
-    ],
-    todasAbas: true,
-    modelo: { arquivo: 'Base_atualizacao_carteira_clientes.xlsx', abas: Object.fromEntries(ctx.perfis.filter((x) => x.papel === 'vendedor').map((x) => [x.nome, [['Vendedor', 'Código', 'Nome', 'Tipo']]])) },
-    processar: (objs) => {
-      const erros = [];
-      const novos = {}; // vendedor → linhas
-      for (const o of objs) {
-        if (!o.nome) continue;
-        const v = resolverNome(o.vendedor || o._aba, ctx.perfis);
-        if (!v) { erros.push(`Vendedor "${o.vendedor || o._aba}" não corresponde a nenhum perfil.`); continue; }
-        (novos[v] ||= []).push({ codigo: o.codigo != null && o.codigo !== '' ? String(o.codigo).trim() : '', nome: String(o.nome).trim(), tipo: norm(o.tipo) === 'PROSPECT' ? 'Prospect' : 'Cliente' });
-      }
-      const chave = (c) => (c.codigo ? `C:${c.codigo}` : `N:${norm(c.nome)}`);
-      const plano = { incluir: [], remover: [], alterar: [] };
-      const resumo = [];
-      for (const [v, linhas] of Object.entries(novos)) {
-        const vistos = new Set();
-        for (const l of linhas) {
-          const k = chave(l);
-          if (vistos.has(k)) { erros.push(`${v}: conta repetida (${l.codigo || l.nome}). ${l.codigo ? 'Código duplicado na mesma carteira.' : 'Nomes repetidos sem código são bloqueados por segurança.'}`); }
-          vistos.add(k);
-        }
-        const atuais = existentes.filter((r) => r.responsavel === v);
-        const mapaAtual = new Map(atuais.map((r) => [chave(r.dados), r]));
-        // Contas sem código podem casar por nome com contas que já têm código.
-        const porNome = new Map(atuais.map((r) => [norm(r.dados.nome), r]));
-        const usados = new Set();
-        let inc = 0, alt = 0;
-        for (const l of linhas) {
-          const r = mapaAtual.get(chave(l)) || (!l.codigo ? porNome.get(norm(l.nome)) : null);
-          if (r) { usados.add(r.id); if (r.dados.nome !== l.nome || r.dados.tipo !== l.tipo || (l.codigo && r.dados.codigo !== l.codigo)) { plano.alterar.push({ r, l }); alt++; } }
-          else { plano.incluir.push({ v, l }); inc++; }
-        }
-        const rem = atuais.filter((r) => !usados.has(r.id));
-        plano.remover.push(...rem);
-        resumo.push({ v, total: linhas.length, inc, alt, rem: rem.length });
-      }
-      return {
-        erros, dados: plano,
-        previa: `<div class="table-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Linhas</th><th class="num">Inclusões</th><th class="num">Alterações</th><th class="num">Remoções</th></tr></thead><tbody>
-          ${resumo.map((x) => `<tr><td>${esc(x.v)}</td><td class="num">${x.total}</td><td class="num">${x.inc}</td><td class="num">${x.alt}</td><td class="num">${x.rem ? `<span class="badge danger">${x.rem}</span>` : 0}</td></tr>`).join('')}
-          </tbody></table></div>${plano.remover.length ? `<div class="alert warn" style="margin-top:10px"><strong>Serão retiradas da carteira:</strong> ${plano.remover.slice(0, 30).map((r) => esc(r.dados.nome)).join(', ')}${plano.remover.length > 30 ? '…' : ''}</div>` : ''}`,
-      };
-    },
-    confirmar: async (plano) => {
-      await db.criarVarios('analise', plano.incluir.map(({ v, l }) => ({ tipo: 'carteira', responsavel: v, visibilidade: 'responsavel', dados: { ...l, status: '', observacao: '' } })));
-      for (const { r, l } of plano.alterar) await db.atualizar(r.id, { dados: { ...r.dados, ...l, codigo: l.codigo || r.dados.codigo } });
-      for (const r of plano.remover) await db.atualizar(r.id, { excluido: true });
-      redesenhar();
-      return `Carteira atualizada: ${plano.incluir.length} inclusões, ${plano.alterar.length} alterações, ${plano.remover.length} remoções.`;
-    },
-  });
 }
 
 // =====================================================================
