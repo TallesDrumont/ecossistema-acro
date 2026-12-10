@@ -436,10 +436,14 @@ export const FAIXAS = [
 ];
 export const faixaDe = (dias) => FAIXAS.find(([, , f]) => f(dias ?? null))?.[0] || 'nunca';
 
+/** O arquivo trouxe indicadores de faturamento para este cliente? (coluna ausente ≠ sem faturamento) */
+export const temIndicadorCliente = (e) => !!e && ('diasSemFat' in e || 'valorUltFat' in e);
+
 /** Resumo do ERP para a célula da tabela. */
 export function situacaoERP(r, e) {
   if (!e) return '<span class="muted">—</span>';
   if ((r.dados.tipo || 'Cliente') === 'Prospect') return e.qtOrc ? `${num(e.qtOrc)} orç. · ${brl(e.valorOrc)}` : '<span class="muted">Sem orçamento</span>';
+  if (!temIndicadorCliente(e)) return '<span class="muted">Sem dado do ERP</span>';
   if (e.diasSemFat === null || e.diasSemFat === undefined) return '<span class="muted">Sem faturamento</span>';
   const cls = e.diasSemFat > 365 ? 'danger' : e.diasSemFat > 180 ? 'warn' : 'ok';
   return `<span class="badge ${cls}">${num(e.diasSemFat)} dias</span> <span class="small">${brl(e.valorUltFat)}${e.ultimaNF ? ` · NF ${esc(e.ultimaNF)}` : ''}</span>`;

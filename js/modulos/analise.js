@@ -20,7 +20,7 @@ import {
 } from '../util.js';
 import { ICONES } from '../catalogo.js';
 import { painelRitmo, importarRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
-import { importarCarteiraERP, indicadoresERP, erpDaConta, situacaoERP, exportarCarteira, FAIXAS, faixaDe, carregarQuarentena, verQuarentena } from './carteira.js';
+import { importarCarteiraERP, indicadoresERP, erpDaConta, situacaoERP, exportarCarteira, FAIXAS, faixaDe, carregarQuarentena, verQuarentena, temIndicadorCliente } from './carteira.js';
 
 const ABAS = [['mes', 'Desempenho do mês'], ['semanal', 'Faturamento semanal'], ['carteira', 'Carteira de clientes'], ['planos', 'Planos de ação'], ['anual', 'Faturamento anual']];
 const ABAS_APRENDIZ = ['carteira', 'planos'];
@@ -364,9 +364,11 @@ async function abaCarteira(p, ctx, redesenhar) {
   const prospects = itens.filter((r) => tipoDe(r) === 'Prospect');
   const porStatus = CONFIG.STATUS_CARTEIRA.map((s) => ({ rotulo: s, valor: itens.filter((r) => r.dados.status === s).length }));
   porStatus.push({ rotulo: 'Sem status', valor: itens.filter((r) => !r.dados.status).length });
-  const porFaixa = FAIXAS.map(([id, rot]) => ({ rotulo: rot, valor: clientes.filter((r) => faixaDe(e(r)?.diasSemFat) === id && e(r)).length }));
-  const ativos = clientes.filter((r) => ['ate90', '91a180'].includes(faixaDe(e(r)?.diasSemFat)) && e(r)).length;
-  const restritos = clientes.filter((r) => e(r)?.restricao).length;
+  // Só clientes cujo arquivo trouxe indicadores entram nas contas de faturamento (coluna ausente ≠ sem faturamento).
+  const comIndCli = clientes.filter((r) => temIndicadorCliente(e(r)));
+  const porFaixa = FAIXAS.map(([id, rot]) => ({ rotulo: rot, valor: comIndCli.filter((r) => faixaDe(e(r).diasSemFat) === id).length }));
+  const ativos = comIndCli.filter((r) => ['ate90', '91a180'].includes(faixaDe(e(r).diasSemFat))).length;
+  const restritos = comIndCli.filter((r) => e(r).restricao).length;
   const comOrc = prospects.filter((r) => e(r)?.qtOrc > 0);
   const valorOrc = comOrc.reduce((s, r) => s + (Number(e(r).valorOrc) || 0), 0);
 
@@ -378,8 +380,8 @@ async function abaCarteira(p, ctx, redesenhar) {
           <div class="kpi"><div class="lbl">Clientes</div><div class="val">${num(clientes.length)}</div></div>
           <div class="kpi"><div class="lbl">Prospects</div><div class="val">${num(prospects.length)}</div></div></div>
         ${comValores && erp.size ? `<div class="grid" style="grid-template-columns:repeat(3,1fr);margin:0 0 12px">
-          <div class="kpi"><div class="lbl">Clientes ativos (até 180 dias)</div><div class="val">${num(ativos)}</div></div>
-          <div class="kpi"><div class="lbl">Restrição de crédito</div><div class="val">${num(restritos)}</div></div>
+          ${comIndCli.length ? `<div class="kpi"><div class="lbl">Clientes ativos (até 180 dias)</div><div class="val">${num(ativos)}</div></div>
+          <div class="kpi"><div class="lbl">Restrição de crédito</div><div class="val">${num(restritos)}</div></div>` : `<div class="kpi" style="grid-column:span 2"><div class="lbl">Faturamento dos clientes</div><div class="val">—</div><div class="small muted">A última planilha não trouxe os indicadores de faturamento dos clientes.</div></div>`}
           <div class="kpi"><div class="lbl">Prospects com orçamento</div><div class="val">${num(comOrc.length)}</div><div class="small muted">${brlCurto(valorOrc)}</div></div></div>` : ''}
         ${barras(porStatus)}</div>
       <div class="card"><h3>Carteira de clientes e prospects</h3>
@@ -390,7 +392,7 @@ async function abaCarteira(p, ctx, redesenhar) {
         <div class="row">${ctx.admin ? `<button class="btn" id="imp-cart">${ICONES.upload} Atualizar carteira (planilha do ERP)</button>` : ''}
           <button class="btn secondary" id="exp-cart">${ICONES.download} Exportar lista</button>
           <button class="btn secondary" id="hist-cart">Ver histórico</button></div>
-        ${comValores && erp.size ? `<div class="eyebrow" style="margin-top:14px">Clientes por tempo sem faturar</div>${barras(porFaixa)}` : ''}</div>
+        ${comValores && comIndCli.length ? `<div class="eyebrow" style="margin-top:14px">Clientes por tempo sem faturar</div>${barras(porFaixa)}` : ''}</div>
     </div>
     <div class="card">
       <div class="toolbar">
@@ -415,7 +417,7 @@ async function abaCarteira(p, ctx, redesenhar) {
       && (!tp || tipoDe(r) === tp)
       && (!st || (st === '__sem' ? !r.dados.status : r.dados.status === st))
       && (!cl || (cl === '__sem' ? !classif(r) : classif(r) === cl)) && (!pl || comPlano.has(r.id))
-      && (!fx || (tipoDe(r) === 'Cliente' && e(r) && faixaDe(e(r).diasSemFat) === fx))
+      && (!fx || (tipoDe(r) === 'Cliente' && temIndicadorCliente(e(r)) && faixaDe(e(r).diasSemFat) === fx))
       && (!rc || e(r)?.restricao))
       .sort((a, b) => (ord === 'dias' ? dias(b) - dias(a) : ord === 'valor' ? valor(b) - valor(a) : 0) || (a.dados.nome || '').localeCompare(b.dados.nome || ''));
   };
