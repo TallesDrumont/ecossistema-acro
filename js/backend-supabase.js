@@ -183,6 +183,38 @@ export function criarBackend() {
       }
     },
 
+    /**
+     * Importação do Mapaecossistema de um mês, "tudo ou nada" (função importar_mapa no banco):
+     * valida de novo no servidor, guarda a versão anterior e registra a auditoria.
+     * Sem a função instalada, grava do jeito antigo (não atômico) e devolve atomico: false.
+     */
+    async importarMapa({ referencia, semanal, mensal, arquivo, hash, resumo }) {
+      const { data, error } = await sb.rpc('importar_mapa', {
+        p_referencia: referencia, p_semanal: semanal || null, p_mensal: mensal || null, p_arquivo: arquivo || null, p_hash: hash || null, p_resumo: resumo || {},
+      });
+      // Sem caminho alternativo: a Análise Mensal só é gravada pela função do banco
+      // (validação, "tudo ou nada", versão anterior, auditoria e responsável pelos dados).
+      if (error && (error.code === 'PGRST202' || /importar_mapa/i.test(error.message || '') && /(could not find|does not exist|não existe)/i.test(error.message || ''))) {
+        throw new Error('Atualização indisponível: rode no Supabase o SQL "atualizacao-2026-12-11-analise-mensal.sql".');
+      }
+      falha(error, `Não foi possível gravar a atualização da Análise Mensal. ${error?.message || ''}`.trim());
+      return { atomico: true, id: data };
+    },
+
+    /** Últimas importações registradas (auditoria). Sem a tabela no banco, devolve lista vazia. */
+    async importacoes(modulo, { referencia, limite = 10 } = {}) {
+      let q = sb.from('importacoes').select('*').eq('modulo', modulo).order('importado_em', { ascending: false }).limit(limite);
+      if (referencia) q = q.eq('referencia', referencia);
+      const { data, error } = await q;
+      return error ? [] : data;
+    },
+
+    /** Desfaz a última importação de um mês (função restaurar_importacao no banco). */
+    async restaurarImportacao(id) {
+      const { error } = await sb.rpc('restaurar_importacao', { p_id: id });
+      falha(error, `Não foi possível desfazer a importação. ${error?.message || ''}`.trim());
+    },
+
     async enviarArquivo(bucket, caminho, arquivo) {
       const { error } = await sb.storage.from(bucket).upload(caminho, arquivo, { upsert: false, contentType: arquivo.type || undefined });
       if (error && /exists/i.test(error.message)) throw new Error('Já existe um arquivo com esse nome neste local.');

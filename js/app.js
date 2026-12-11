@@ -19,6 +19,7 @@ const ctx = {
   get gestao() { return R.ehGestao(ctx.perfil); },
   get admin() { return R.ehAdmin(ctx.perfil); },
   get aprendiz() { return R.ehAprendiz(ctx.perfil); },
+  get responsavelDados() { return R.ehResponsavelDados(ctx.perfil); },
   pode: (area) => R.temAcesso(ctx.perfil, area),
   veTudo: (area) => R.veTudo(ctx.perfil, area),
   ir: (rota) => { location.hash = `#/${rota}`; },
@@ -58,6 +59,7 @@ const ROTAS = {
   tarefas: () => import('./modulos/tarefas.js'),
   feedbacks: () => import('./modulos/feedbacks.js'),
   gestao: () => import('./modulos/gestao.js'),
+  dados: () => import('./modulos/dados.js'),
   admin: () => import('./modulos/admin.js'),
 };
 

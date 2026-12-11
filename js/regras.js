@@ -13,8 +13,8 @@ export const ehAprendiz = (p) => p?.papel === 'aprendiz';
 
 /** Entra na área? Admin entra em tudo, exceto nas áreas restritas e em Notas e
  *  Feedbacks, que precisam estar liberadas no próprio perfil. */
-export const temAcesso = (p, area) => !!p && p.ativo !== false && ((p.acessos || []).includes(area)
-  || (p.papel === 'admin' && !restrita(area) && !['notas', 'feedbacks'].includes(area)));
+export const temAcesso = (p, area) => (area === 'dados' ? ehResponsavelDados(p) : !!p && p.ativo !== false && ((p.acessos || []).includes(area)
+  || (p.papel === 'admin' && !restrita(area) && !['notas', 'feedbacks'].includes(area))));
 
 /** Vê os dados de todos os vendedores na área? */
 export const veTudo = (p, area) => (restrita(area) ? temAcesso(p, area) : ehGestao(p) || (p?.amplo || []).includes(area));
@@ -53,6 +53,14 @@ export const podeApagar = (p, r) => r.dono === p.id || (restrita(r.modulo) && te
   || (ehAdmin(p) && !restrita(r.modulo) && !['feedbacks', 'notas'].includes(r.modulo));
 
 export const podeGravarBase = (p, area) => (restrita(area) ? temAcesso(p, area) : ehGestao(p));
+
+/** Responsável pelos dados (Talles Silva): único perfil que atualiza a Análise Mensal
+ *  pelo Mapaecossistema. Marcado no banco (perfis.responsavel_dados), só pelo SQL Editor. */
+export const ehResponsavelDados = (p) => !!p && p.ativo !== false && p.responsavel_dados === true;
+/** Ritmo semanal e indicadores mensais: gravados só pela importação do Mapaecossistema. */
+export const baseViaMapa = (modulo, tipo) => modulo === 'analise' && ['semanal', 'mensal'].includes(tipo);
+/** Nome(s) de quem atualiza os dados, para as mensagens. */
+export const nomesResponsavelDados = (perfis) => (perfis || []).filter(ehResponsavelDados).map((p) => p.nome).join(' / ') || 'o responsável pelos dados';
 
 export const podeVerBase = (p, b) => temAcesso(p, b.modulo) && (veTudo(p, b.modulo) || !b.responsavel || b.responsavel === p.nome
   || (b.modulo === 'analise' && b.responsavel === CONFIG.CONSOLIDADO_SETOR && (p.amplo || []).includes('setor')));

@@ -59,6 +59,9 @@ export const CONFIG = {
   // Perfil que representa o consolidado do setor na Análise Mensal.
   CONSOLIDADO_SETOR: 'Thiago Abreu',
 
+  // Acumulado e meta trimestrais só valem a partir deste mês (decisão do Talles em 11/12/2026).
+  TRIMESTRE_INICIO: '2027-01',
+
   // Limites de arquivos (MB).
   LIMITE_DOCUMENTO_MB: 20,
   LIMITE_ANEXO_NOTA_MB: 10,

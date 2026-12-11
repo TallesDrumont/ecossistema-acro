@@ -28,12 +28,15 @@ const PESSOAS = [
   ['Mariany Barros', 'aprendiz', 'JOVEM APRENDIZ', [], []],
 ];
 
+// Responsável pelos dados (mesma marcação de perfis.responsavel_dados no banco).
+const RESPONSAVEL_DADOS = 'Talles Silva';
+
 const emailDe = (nome) =>
   nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(' ').join('.') + '@acrocabo.com.br';
 
 function estadoInicial() {
   const perfis = PESSOAS.map(([nome, papel, funcao, extras, amplo]) => ({
-    id: uid(), nome, email: emailDe(nome), papel, funcao, ativo: true, criado_em: new Date().toISOString(),
+    id: uid(), nome, email: emailDe(nome), papel, funcao, ativo: true, criado_em: new Date().toISOString(), responsavel_dados: nome === RESPONSAVEL_DADOS,
     acessos: [...new Set([...acessosPadrao(papel), ...extras])], amplo,
   }));
   const admin = perfis[0];
@@ -88,6 +91,8 @@ export function criarBackend() {
     async iniciar() {
       try { st = JSON.parse(localStorage.getItem(CHAVE)); } catch { st = null; }
       if (!st || !st.perfis) { st = estadoInicial(); salvar(); }
+      // Demonstrações criadas antes de 11/12/2026: marca o responsável pelos dados.
+      if (!st.perfis.some((x) => 'responsavel_dados' in x)) { st.perfis.forEach((x) => (x.responsavel_dados = x.nome === RESPONSAVEL_DADOS)); salvar(); }
     },
 
     usuariosDemo() { return st.perfis.map((p) => ({ nome: p.nome, email: p.email, papel: p.papel })); },
@@ -120,6 +125,7 @@ export function criarBackend() {
     async salvarPerfil(id, campos) {
       const p = exigir(); if (!R.ehAdmin(p)) throw new Error(NEGADO);
       const alvo = st.perfis.find((x) => x.id === id);
+      if ('responsavel_dados' in campos && campos.responsavel_dados !== alvo.responsavel_dados) throw new Error('O responsável pelos dados só pode ser alterado pelo SQL Editor do Supabase.');
       for (const a of campos.acessos || []) {
         if (!alvo.acessos.includes(a) && !R.podeConceder(p, a)) throw new Error(`Somente quem já tem a área "${a}" pode concedê-la a outra pessoa.`);
       }
@@ -191,9 +197,49 @@ export function criarBackend() {
     },
 
     async substituirBase(modulo, tipo, referencia, grupos, arquivo) {
-      const p = exigir(); if (!R.podeGravarBase(p, modulo)) throw new Error(NEGADO);
+      const p = exigir(); if (!R.podeGravarBase(p, modulo) || R.baseViaMapa(modulo, tipo)) throw new Error(NEGADO);
       st.bases = st.bases.filter((b) => !(b.modulo === modulo && b.tipo === tipo && b.referencia === referencia));
       for (const g of grupos) st.bases.push({ id: uid(), modulo, tipo, referencia, responsavel: g.responsavel ?? null, linhas: g.linhas, arquivo, importado_por: p.nome, importado_em: new Date().toISOString() });
+      salvar();
+    },
+
+    // Importação do Mapaecossistema (mesma regra da função importar_mapa do banco).
+    async importarMapa({ referencia, semanal, mensal, arquivo, hash, resumo }) {
+      const p = exigir(); if (!R.ehResponsavelDados(p)) throw new Error('Somente o responsável pelos dados atualiza a Análise Mensal.');
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(referencia)) throw new Error('Referência inválida.');
+      const tipos = [semanal && 'semanal', mensal && 'mensal'].filter(Boolean);
+      if (!tipos.length) throw new Error('Nada para gravar.');
+      const nomes = new Set(st.perfis.filter((x) => x.ativo !== false).map((x) => x.nome));
+      for (const g of [...(semanal || []), ...(mensal || [])]) if (!nomes.has(g.responsavel)) throw new Error(`Responsável desconhecido: ${g.responsavel}.`);
+      const id = uid(), agora = new Date().toISOString();
+      const alvo = (b) => b.modulo === 'analise' && b.referencia === referencia && tipos.includes(b.tipo);
+      st.importacoes ||= []; st.versoes ||= [];
+      st.versoes.push(...st.bases.filter(alvo).map((b) => ({ ...clone(b), importacao_id: id })));
+      st.bases = st.bases.filter((b) => !alvo(b));
+      for (const [tipo, grupos] of [['semanal', semanal], ['mensal', mensal]]) {
+        for (const g of grupos || []) st.bases.push({ id: uid(), modulo: 'analise', tipo, referencia, responsavel: g.responsavel, linhas: clone(g.linhas), arquivo, importado_por: p.nome, importado_em: agora });
+      }
+      st.importacoes.unshift({ id, modulo: 'analise', referencia, arquivo, hash, resumo: { ...(resumo || {}), tipos }, importado_por: p.nome, importado_em: agora, desfeita_em: null, desfeita_por: null });
+      salvar();
+      return { atomico: true, id };
+    },
+
+    async importacoes(modulo, { referencia, limite = 10 } = {}) {
+      const p = exigir(); if (!R.podeGravarBase(p, modulo) && !R.ehResponsavelDados(p)) return [];
+      return clone((st.importacoes || []).filter((i) => i.modulo === modulo && (!referencia || i.referencia === referencia)).slice(0, limite));
+    },
+
+    async restaurarImportacao(id) {
+      const p = exigir(); if (!R.ehResponsavelDados(p)) throw new Error('Somente o responsável pelos dados desfaz importações da Análise Mensal.');
+      const imp = (st.importacoes || []).find((i) => i.id === id);
+      if (!imp) throw new Error('Importação não encontrada.');
+      if (imp.desfeita_em) throw new Error('Esta importação já foi desfeita.');
+      const ultima = st.importacoes.find((i) => i.modulo === imp.modulo && i.referencia === imp.referencia && !i.desfeita_em);
+      if (ultima !== imp) throw new Error('Só a última importação deste mês pode ser desfeita.');
+      const tipos = imp.resumo?.tipos || ['semanal', 'mensal'];
+      st.bases = st.bases.filter((b) => !(b.modulo === imp.modulo && b.referencia === imp.referencia && tipos.includes(b.tipo)));
+      for (const v of st.versoes.filter((x) => x.importacao_id === id)) { const { importacao_id, ...b } = v; st.bases.push({ ...clone(b), id: uid() }); }
+      imp.desfeita_em = new Date().toISOString(); imp.desfeita_por = p.nome;
       salvar();
     },
 

@@ -49,6 +49,9 @@ export const db = new Proxy({}, {
    bases(modulo, {tipo, referencia})           → base[]  (cada base tem .linhas)
    referencias(modulo, tipo)                   → string[]
    substituirBase(modulo, tipo, referencia, grupos[{responsavel, linhas}], arquivo) → void
+   importarMapa({referencia, semanal, mensal, arquivo, hash, resumo}) → {atomico, id} (só o responsável pelos dados)
+   importacoes(modulo, {referencia, limite}) → importação[] (auditoria)
+   restaurarImportacao(id)                     → void (desfaz a última importação do mês)
    enviarArquivo(bucket, caminho, arquivo)     → caminho
    urlArquivo(bucket, caminho)                 → url temporária
    removerArquivo(bucket, caminho)             → void

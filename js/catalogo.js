@@ -27,6 +27,7 @@ export const ICONES = {
   admin: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   sair: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
   menu: svg('<path d="M3 6h18M3 12h18M3 18h18"/>'),
+  dados: svg('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'),
   upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>'),
   mais: svg('<path d="M12 5v14M5 12h14"/>'),
@@ -68,11 +69,15 @@ export const AREAS = [
   { id: 'tarefas', titulo: 'Checklist de Tarefas', grupo: 'Equipe', descricao: 'Planner de rotina dos Jovens Aprendizes e tarefas atribuídas.', papeis: TODOS },
   { id: 'feedbacks', titulo: 'Feedbacks', grupo: 'Equipe', descricao: 'Registros de desenvolvimento compartilhados pela gestão.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'tecnico'] },
   { id: 'gestao', titulo: 'Painel de Gestão', grupo: 'Equipe', descricao: 'Estrutura, atividades, iniciativas, treinamentos, feedbacks e plano de carreira.', papeis: [], restrita: true },
+  // Exclusiva do responsável pelos dados (perfis.responsavel_dados): não é concedida pela Administração.
+  { id: 'dados', titulo: 'Atualização de Dados', grupo: 'Sistema', descricao: 'Envio do Mapaecossistema e atualização da Análise Mensal de cada vendedor.', papeis: [], exclusiva: true },
   { id: 'admin', titulo: 'Administração', grupo: 'Sistema', descricao: 'Usuários, acessos, importações e configurações.', papeis: ['admin'] },
 ];
 
 export const areaPorId = (id) => AREAS.find((a) => a.id === id);
 export const AREAS_RESTRITAS = AREAS.filter((a) => a.restrita).map((a) => a.id);
+/** Áreas que a Administração pode liberar (as exclusivas dependem de marcação no banco). */
+export const AREAS_CONCEDIVEIS = AREAS.filter((a) => !a.exclusiva);
 
 /** Áreas que um papel recebe por padrão (nunca inclui áreas restritas). */
 export const acessosPadrao = (papel) => AREAS.filter((a) => a.papeis.includes(papel)).map((a) => a.id);

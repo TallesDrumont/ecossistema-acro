@@ -112,7 +112,7 @@ export function erro(e, padrao = 'Não foi possível concluir a operação.') {
  * Abre uma janela modal. Retorna { el, fechar }.
  * @param {object} o  { titulo, corpo (HTML), rodape (HTML), largo, aoFechar }
  */
-export function modal({ titulo, corpo, rodape = '', largo = false, aoFechar }) {
+export function modal({ titulo, corpo, rodape = '', largo = false, aoFechar, fixo = false }) {
   const back = document.createElement('div');
   back.className = 'modal-back';
   back.innerHTML = `
@@ -123,8 +123,9 @@ export function modal({ titulo, corpo, rodape = '', largo = false, aoFechar }) {
       ${rodape ? `<div class="modal-foot">${rodape}</div>` : ''}
     </div>`;
   const fechar = () => { back.remove(); document.removeEventListener('keydown', onKey); aoFechar && aoFechar(); };
-  const onKey = (ev) => ev.key === 'Escape' && fechar();
-  back.addEventListener('click', (ev) => { if (ev.target === back || ev.target.closest('[data-fechar]')) fechar(); });
+  // fixo: janelas de importação não fecham com Esc nem com clique fora (só pelos botões), para não perder a prévia.
+  const onKey = (ev) => ev.key === 'Escape' && !fixo && fechar();
+  back.addEventListener('click', (ev) => { if ((ev.target === back && !fixo) || ev.target.closest('[data-fechar]')) fechar(); });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(back);
   const primeiro = back.querySelector('input, select, textarea');
@@ -189,15 +190,17 @@ export async function xlsxLib() {
 }
 
 /** Lê um arquivo Excel e devolve { abas: { nome: linhas[][] } }. */
-export async function lerExcel(arquivo, limiteMB = CONFIG.LIMITE_EXCEL_MB, { aparar = false } = {}) {
+export async function lerExcel(arquivo, limiteMB = CONFIG.LIMITE_EXCEL_MB, { aparar = false, marcarErros = false } = {}) {
   if (!arquivo) throw new Error('Selecione um arquivo Excel.');
-  if (!/\.(xlsx|xlsm|xls|csv)$/i.test(arquivo.name)) throw new Error('Selecione um arquivo .xlsx, .xls ou .csv.');
+  if (!/\.(xlsx|xlsm|xls|ods|csv)$/i.test(arquivo.name)) throw new Error('Selecione um arquivo .xlsx, .xls, .ods ou .csv.');
   if (arquivo.size > limiteMB * 1024 * 1024) throw new Error(`O arquivo deve ter até ${limiteMB} MB.`);
   const XLSX = await xlsxLib();
   const wb = XLSX.read(await arquivo.arrayBuffer(), { type: 'array', cellDates: true });
   const abas = {}, aparadas = {};
   for (const nome of wb.SheetNames) {
     if (aparar) aparadas[nome] = apararLinhasSoltas(XLSX, wb.Sheets[nome]);
+    // marcarErros: células com erro de fórmula (#DIV/0!, #REF!…) chegam como texto, em vez de vazias.
+    if (marcarErros) for (const k of Object.keys(wb.Sheets[nome])) { const c = wb.Sheets[nome][k]; if (k[0] !== '!' && c && c.t === 'e') { c.t = 's'; c.v = c.w || '#ERRO'; } }
     abas[nome] = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: true, defval: null, blankrows: false });
   }
   return { abas, nomes: wb.SheetNames, aparadas };
