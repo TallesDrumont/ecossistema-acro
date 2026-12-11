@@ -1,0 +1,29 @@
+ATUALIZAÇÃO DE 11/12/2026: área "Atualização de Dados" no perfil Talles Silva
+
+ORDEM (primeiro o Supabase, depois o GitHub)
+
+1) Supabase: SQL Editor → New query → cole TODO o arquivo
+   supabase/atualizacao-2026-12-11-analise-mensal.sql → Run.
+   A última linha marca o perfil Talles Silva como responsável pelos dados.
+   Pode rodar de novo sem problema.
+   Confira também: Authentication → Sign In / Providers →
+   "Allow new users to sign up" DESLIGADO.
+
+2) GitHub: https://github.com/tallesdrumont/ecossistema-acro/upload/main
+   Arraste as pastas "js", "assets" e "supabase" e o README.md deste pacote
+   (o GitHub mantém as subpastas). Commit changes. Em 1 a 2 minutos o
+   portal está atualizado (Ctrl+F5 para recarregar).
+
+3) Pasta do projeto (Portal Novo): copie as mesmas pastas e o README.md
+   por cima dos que estão lá.
+
+COMO USAR (perfil Talles Silva)
+- Menu Sistema → Atualização de Dados.
+- Arraste o Mapaecossistema para a área tracejada (ou clique nela para
+  escolher o arquivo e, se quiser, vinculá-lo).
+- Confira a prévia e clique em "Confirmar atualização".
+- A tabela "Perfis dos vendedores" mostra o que cada vendedor passa a ver
+  na própria Análise Mensal; o histórico permite desfazer a última
+  atualização de cada mês.
+Os outros perfis não veem essa área. Thiago e gestores veem na Análise
+Mensal quem atualizou e quando; cada vendedor vê só os próprios números.
