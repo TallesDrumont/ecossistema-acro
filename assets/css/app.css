@@ -324,3 +324,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .informe.compacto h2 { font-size: 1.2rem; }
 .informe.compacto { padding: 18px; }
 @media (max-width: 900px) { .home-top { grid-template-columns: 1fr !important; } }
+
+/* Atualização de Dados: área de envio do Mapaecossistema */
+.dropzone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 16px; border: 2px dashed var(--line);
+  border-radius: var(--radius); background: var(--canvas); text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.dropzone:hover, .dropzone:focus-visible, .dropzone.sobre { border-color: var(--forest-mid); background: var(--ok-bg); outline: none; }
+.dropzone strong { font-size: 1.05rem; color: var(--forest); }
+.dropzone span { color: var(--muted); font-size: .9rem; }
+.dropzone .dz-icone svg { width: 34px; height: 34px; color: var(--forest-mid); }
+.passos { margin: 14px 0 0; padding-left: 20px; display: grid; gap: 4px; }
