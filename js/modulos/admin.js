@@ -9,7 +9,7 @@
 import { CONFIG } from '../config.js';
 import { db } from '../db.js';
 import { cabecalho } from '../comum.js';
-import { AREAS, PAPEIS, acessosPadrao, VISOES_AMPLAS } from '../catalogo.js';
+import { AREAS, AREAS_CONCEDIVEIS, PAPEIS, acessosPadrao, VISOES_AMPLAS } from '../catalogo.js';
 import * as R from '../regras.js';
 import { esc, norm, dataHoraBR, modal, toast, erro, opcoes, lerForm, confirmar, nomeMes, debounce } from '../util.js';
 
@@ -40,7 +40,7 @@ async function usuarios(c, ctx, recarregar) {
     const q = norm(c.querySelector('#q').value);
     const l = perfis.filter((p) => !q || norm(`${p.nome} ${p.email}`).includes(q));
     c.querySelector('#t').innerHTML = `<div class="table-wrap"><table class="tbl responsive"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Função</th><th>Áreas</th><th>Situação</th></tr></thead><tbody>
-      ${l.map((p) => `<tr class="clickable" data-id="${p.id}"><td data-label="Nome"><strong>${esc(p.nome)}</strong></td><td data-label="E-mail">${esc(p.email || '')}</td><td data-label="Papel">${esc(PAPEIS[p.papel] || p.papel)}</td>
+      ${l.map((p) => `<tr class="clickable" data-id="${p.id}"><td data-label="Nome"><strong>${esc(p.nome)}</strong>${R.ehResponsavelDados(p) ? ' <span class="badge ok">Responsável pelos dados</span>' : ''}</td><td data-label="E-mail">${esc(p.email || '')}</td><td data-label="Papel">${esc(PAPEIS[p.papel] || p.papel)}</td>
         <td data-label="Função">${esc(p.funcao || '—')}</td><td data-label="Áreas" class="small">${p.papel === 'admin' ? 'Todas as não restritas' : p.acessos.length}${(p.acessos || []).filter(R.restrita).map((a) => ` <span class="badge warn">${esc(a)}</span>`).join('')}</td><td data-label="Situação"><span class="badge ${p.ativo ? 'ok' : 'danger'}">${p.ativo ? 'Ativo' : 'Desativado'}</span></td></tr>`).join('')}
       </tbody></table></div>`;
     c.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = () => editar(perfis.find((p) => p.id === tr.dataset.id))));
@@ -54,7 +54,7 @@ async function usuarios(c, ctx, recarregar) {
         <label class="field"><span>Função / cargo (plano de carreira)</span><input class="input" name="funcao" value="${esc(p.funcao || '')}" placeholder="Ex.: VENDEDOR PL"></label>
         <label class="field"><span>Situação</span><select class="input" name="ativo">${opcoes([['true', 'Ativo'], ['false', 'Desativado']], String(p.ativo))}</select></label>
         <fieldset class="full" style="border:1px solid var(--line);border-radius:12px;padding:12px"><legend class="small"><strong>Áreas liberadas</strong></legend>
-          <div class="grid grid-3" style="gap:6px">${AREAS.map((a) => {
+          <div class="grid grid-3" style="gap:6px">${AREAS_CONCEDIVEIS.map((a) => {
             const bloqueada = a.restrita && !R.podeConceder(ctx.perfil, a.id) && !p.acessos.includes(a.id);
             return `<label class="small row" style="gap:6px;flex-wrap:nowrap" ${bloqueada ? 'title="Somente quem já tem esta área pode concedê-la"' : ''}><input type="checkbox" name="ac_${a.id}" ${p.acessos.includes(a.id) ? 'checked' : ''} ${bloqueada ? 'disabled' : ''}> ${esc(a.titulo)}${a.restrita ? ' 🔒' : ''}</label>`;
           }).join('')}</div>
@@ -67,11 +67,11 @@ async function usuarios(c, ctx, recarregar) {
     });
     m.el.querySelector('[data-codigo]')?.addEventListener('click', () => redefinirCodigo(p));
     const f = m.el.querySelector('#f');
-    m.el.querySelector('#padrao').onclick = () => { const pad = acessosPadrao(f.papel.value); AREAS.filter((a) => !a.restrita).forEach((a) => (f[`ac_${a.id}`].checked = pad.includes(a.id))); };
+    m.el.querySelector('#padrao').onclick = () => { const pad = acessosPadrao(f.papel.value); AREAS_CONCEDIVEIS.filter((a) => !a.restrita).forEach((a) => (f[`ac_${a.id}`].checked = pad.includes(a.id))); };
     m.el.querySelector('[data-ok]').onclick = async () => {
       if (!f.reportValidity()) return;
       const v = lerForm(f);
-      const acessos = AREAS.filter((a) => v[`ac_${a.id}`]).map((a) => a.id);
+      const acessos = AREAS_CONCEDIVEIS.filter((a) => v[`ac_${a.id}`]).map((a) => a.id);
       const amplo = VISOES_AMPLAS.filter(([k]) => v[`am_${k}`]).map(([k]) => k);
       if (p.id === ctx.perfil.id && (v.papel !== 'admin' || v.ativo === 'false') && !(await confirmar('Você está retirando o seu próprio acesso de administrador. Continuar?', { perigo: true }))) return;
       try { await db.salvarPerfil(p.id, { nome: v.nome, papel: v.papel, funcao: v.funcao, ativo: v.ativo === 'true', acessos, amplo }); toast('Perfil salvo.'); m.fechar(); recarregar(); }

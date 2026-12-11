@@ -19,7 +19,9 @@ import {
   modal, lerForm, toast, erro, confirmar, opcoes, debounce, paginar, barras, dataBR, dataHoraBR,
 } from '../util.js';
 import { ICONES } from '../catalogo.js';
-import { painelRitmo, importarRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
+import { nomesResponsavelDados } from '../regras.js';
+import { painelRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
+import { avisoMapaAlterado, trimestreValido } from './mapa.js';
 import { importarCarteiraERP, indicadoresERP, erpDaConta, situacaoERP, exportarCarteira, FAIXAS, faixaDe, carregarQuarentena, verQuarentena, temIndicadorCliente } from './carteira.js';
 import { importarPortalAntigo } from './carteira-antiga.js';
 
@@ -44,7 +46,8 @@ export async function render(el, ctx) {
 
   el.innerHTML = cabecalho(CONFIG.FILIAL.toUpperCase(), 'Análise Mensal', 'Acompanhamento da carteira, indicadores e planos de ação.',
     `${ctx.aprendiz ? '' : `<button class="btn secondary" id="pdf">${ICONES.download} Gerar PDF</button>`}
-     ${ctx.gestao ? `<button class="btn secondary" id="imp-ritmo">${ICONES.upload} Ritmo Comercial</button><button class="btn" id="imp-mes">${ICONES.upload} Importar Análise Mensal</button>` : ''}`) + `
+     ${ctx.responsavelDados ? `<a class="btn" id="imp-mapa" href="#/dados">${ICONES.upload} Atualização de Dados</a>` : ''}`) + `
+    <div id="aviso-mapa"></div>
     ${ctx.aprendiz ? '<div class="alert info">Perfil Jovem Aprendiz: carteiras e planos de ação dos vendedores, sem valores de faturamento. Você pode registrar planos 5W2H e marcar a conclusão.</div>' : ''}
     <div class="card no-print" style="margin-bottom:16px"><div class="toolbar" style="margin:0">
       ${ctx.aprendiz ? '' : `<label class="small"><strong>Mês da análise e do PDF</strong><br>
@@ -60,8 +63,7 @@ export async function render(el, ctx) {
     estado.aba = b.dataset.aba; el.querySelectorAll('[data-aba]').forEach((x) => x.classList.toggle('active', x === b)); desenharAba();
   }));
   el.querySelector('#pdf')?.addEventListener('click', () => window.print());
-  el.querySelector('#imp-mes')?.addEventListener('click', () => importarMensal(ctx, () => render(el, ctx)));
-  el.querySelector('#imp-ritmo')?.addEventListener('click', () => importarRitmo(ctx, () => render(el, ctx)));
+  avisoMapaAlterado(el.querySelector('#aviso-mapa'), ctx, () => render(el, ctx)).catch(() => {});
 
   const painel = el.querySelector('#painel');
   const desenharAba = async () => {
@@ -110,7 +112,7 @@ async function abaMes(p, ctx, redesenhar) {
   const visitas = await contarVisitas(alvo, estado.ref);
   if (!d) {
     p.innerHTML = `<div class="card"><h3>${esc(alvo)}</h3><p class="muted">Não há desempenho registrado para este vendedor no mês escolhido.</p>
-      <p class="small muted">Meta ou faturamento do mês não disponível. Solicite a Talles a atualização para calcular o atingimento e o valor restante.</p></div>${historicoMensal(historico)}${ctx.veTudo('analise') ? tabelaGeral(doMes) : ''}`;
+      <p class="small muted">Meta ou faturamento do mês não disponível. Solicite a ${esc(nomesResponsavelDados(ctx.perfis))} a atualização para calcular o atingimento e o valor restante.</p></div>${historicoMensal(historico)}${ctx.veTudo('analise') ? tabelaGeral(doMes) : ''}`;
     return;
   }
   const L = leitura(d, anterior);
@@ -137,7 +139,7 @@ async function abaMes(p, ctx, redesenhar) {
     </div>
     <div class="grid grid-4" style="margin-top:16px">
       <div class="kpi"><div class="lbl">Previsibilidade (Ritmo)</div><div class="val">${brl(d.previsibilidade)}</div><div class="sub">Sincronizada à previsibilidade consolidada do Mapaecossistema</div></div>
-      <div class="kpi"><div class="lbl">Acumulado trimestral</div><div class="val">${brl(d.acumTri)}</div><div class="sub">${d.metaTrimestral > 0 ? `${pct((d.acumTri / d.metaTrimestral) * 100, 1)} da meta trimestral` : 'Meta trimestral: sem meta'}</div></div>
+      <div class="kpi"><div class="lbl">Acumulado trimestral</div><div class="val">${trimestreValido(estado.ref) ? brl(d.acumTri) : '—'}</div><div class="sub">${!trimestreValido(estado.ref) ? `Trimestre vale a partir de ${nomeMes(CONFIG.TRIMESTRE_INICIO)}` : d.metaTrimestral > 0 ? `${pct((d.acumTri / d.metaTrimestral) * 100, 1)} da meta trimestral` : 'Meta trimestral: sem meta'}</div></div>
       <div class="kpi"><div class="lbl">Meta total (com passivo)</div><div class="val">${brl(d.metaTotal)}</div></div>
       <div class="kpi"><div class="lbl">Faturamento informado (planilha)</div><div class="val">${brl(d.faturamentoInformado)}</div><div class="sub">Coluna da aba Análise Mensal</div></div>
     </div>
@@ -261,85 +263,6 @@ function leitura(m, previous) {
   }
   if (!actions.length) actions.push(target === null || target === 0 ? 'Confirme a meta mensal com Talles e registre o andamento das oportunidades para orientar as prioridades.' : gap !== null && gap <= 0 ? 'Mantenha o acompanhamento das contas ativas e planeje a próxima carteira de oportunidades.' : 'Liste as oportunidades com valor e data prevista de fechamento para definir as ações prioritárias.');
   return { gap, attainment, strengths, improvements, actions, missing };
-}
-
-// =====================================================================
-// IMPORTAÇÃO — aba "Análise Mensal" do Mapaecossistema (porte do parser v168)
-// =====================================================================
-function importarMensal(ctx, aoConcluir) {
-  const m = modal({
-    titulo: 'Importar Análise Mensal', largo: true,
-    corpo: `<p class="muted">Envie a planilha mensal, confira a prévia e confirme. Lê a aba <strong>Análise Mensal</strong> (Vendedor, Faturamento Informado, Ticket Médio, Taxa de Conversão, Projeção, MÊS). Vendedores ausentes não são alterados. O faturamento acumulado e a meta vêm do Ritmo Comercial.</p>
-      <form id="f" class="form-grid">
-        <label class="field"><span>Mês e ano de referência</span><input class="input" type="month" name="ref" value="${mesAtual()}" required></label>
-        <label class="field"><span>Planilha (.xlsx)</span><input class="input" type="file" name="arq" accept=".xlsx,.xls,.xlsm" required></label></form>
-      <div id="prev"></div>`,
-    rodape: '<button class="btn secondary" data-fechar>Cancelar</button><button class="btn secondary" data-gerar>Gerar prévia</button><button class="btn" data-ok disabled>Confirmar importação</button>',
-  });
-  const f = m.el.querySelector('#f'), prev = m.el.querySelector('#prev'), ok = m.el.querySelector('[data-ok]');
-  let pronto = null;
-  f.onchange = () => { ok.disabled = true; };
-  m.el.querySelector('[data-gerar]').onclick = async () => {
-    try {
-      if (!f.reportValidity()) return;
-      const ref = f.ref.value;
-      const { abas, nomes } = await lerExcel(f.arq.files[0]);
-      const nome = nomes.find((n) => norm(n) === 'ANALISE MENSAL');
-      if (!nome) throw new Error('A aba Análise Mensal não foi encontrada.');
-      const linhas = abas[nome];
-      const hi = linhas.findIndex((r) => r.some((v) => norm(v) === 'VENDEDOR'));
-      if (hi < 0) throw new Error('Cabeçalho Vendedor não encontrado.');
-      const h = linhas[hi].map((v) => norm(v).toLowerCase());
-      const req = ['vendedor', 'faturamento informado', 'ticket medio', 'taxa de conversao', 'projecao', 'mes'];
-      const faltam = req.filter((x) => !h.includes(x));
-      if (faltam.length) throw new Error(`Colunas ausentes: ${faltam.join(', ')}.`);
-      const registros = {}, erros = [], avisos = [];
-      for (let i = hi + 1; i < linhas.length; i++) {
-        const r = linhas[i];
-        if (!r || r.every((v) => v === null || v === '')) continue;
-        const val = (k) => r[h.indexOf(k)];
-        try {
-          const vendedor = resolverNome(val('vendedor'), ctx.perfis);
-          if (!vendedor) throw new Error(`vendedor "${val('vendedor')}" não reconhecido`);
-          if (registros[vendedor]) throw new Error(`vendedor repetido: ${vendedor}`);
-          const mv = norm(val('mes'));
-          const mes = /^\d{1,2}$/.test(mv) ? Number(mv) : MESES.findIndex((x) => norm(x) === mv || norm(x).slice(0, 3) === mv) + 1;
-          if (mes !== Number(ref.slice(5))) throw new Error(`mês da linha difere de ${nomeMes(ref)}`);
-          if (h.includes('ano') && Number(val('ano')) !== Number(ref.slice(0, 4))) throw new Error('ano da linha difere do ano informado');
-          const n = (k, obrig = false) => {
-            const v = val(k);
-            if (v === null || v === undefined || v === '') { if (obrig) throw new Error(`${k} vazio`); return null; }
-            if (String(v).startsWith('#')) { if (obrig) throw new Error(`${k}: erro de fórmula`); avisos.push(`${vendedor}: ${k} contém ${v}; ficará sem dado.`); return null; }
-            let x = paraNumero(v);
-            if (x === null) throw new Error(`${k} inválido`);
-            if (k === 'taxa de conversao') { if (String(v).includes('%')) x /= 100; if (x < 0 || x > 1) throw new Error('taxa de conversão deve ser percentual entre 0% e 100%'); }
-            return x;
-          };
-          registros[vendedor] = { faturamentoInformado: n('faturamento informado', true), ticket: n('ticket medio'), conversao: n('taxa de conversao'), projecao: n('projecao') };
-        } catch (e) { erros.push(`Linha ${i + 1}: ${e.message}.`); }
-      }
-      if (!Object.keys(registros).length) erros.push('Nenhum vendedor válido encontrado.');
-      pronto = { ref, registros, arquivo: f.arq.files[0].name };
-      ok.disabled = !Object.keys(registros).length;
-      prev.innerHTML = (erros.length ? `<div class="alert danger"><strong>Linhas rejeitadas:</strong><br>${erros.map(esc).join('<br>')}</div>` : '')
-        + (avisos.length ? `<div class="alert warn">${avisos.map(esc).join('<br>')}</div>` : '')
-        + `<div class="alert info">Referência: <strong>${nomeMes(ref)}</strong> · ${Object.keys(registros).length} vendedores. Campos vazios ficam sem dado.</div>
-        <div class="table-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Faturamento informado</th><th class="num">Ticket médio</th><th class="num">Conversão</th><th class="num">Projeção</th></tr></thead><tbody>
-        ${Object.entries(registros).map(([v, d]) => `<tr><td>${esc(v)}</td><td class="num">${brl(d.faturamentoInformado)}</td><td class="num">${brl(d.ticket)}</td><td class="num">${d.conversao == null ? '—' : pct(d.conversao * 100, 1)}</td><td class="num">${brl(d.projecao)}</td></tr>`).join('')}
-        </tbody></table></div>`;
-    } catch (e) { prev.innerHTML = `<div class="alert danger">${esc(e.message)}</div>`; }
-  };
-  ok.onclick = async () => {
-    ok.disabled = true; ok.textContent = 'Gravando…';
-    try {
-      const { ref, registros, arquivo } = pronto;
-      const atuais = await db.bases('analise', { tipo: 'mensal', referencia: ref });
-      const grupos = Object.fromEntries(atuais.map((b) => [b.responsavel, b.linhas]));
-      for (const [v, d] of Object.entries(registros)) grupos[v] = [d];
-      await db.substituirBase('analise', 'mensal', ref, Object.entries(grupos).map(([responsavel, linhas]) => ({ responsavel, linhas })), arquivo);
-      estado.ref = ref; toast(`Análise de ${nomeMes(ref)} importada.`); m.fechar(); aoConcluir();
-    } catch (e) { erro(e, 'Falha na importação.'); ok.disabled = false; ok.textContent = 'Confirmar importação'; }
-  };
 }
 
 // =====================================================================

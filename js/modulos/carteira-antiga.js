@@ -307,7 +307,7 @@ async function emLotes(itens, fn, aoAvancar, paralelo = 6) {
 // ------------------------------------------------------------- janela de importação
 export function importarPortalAntigo(ctx, redesenhar) {
   const m = modal({
-    titulo: 'Status, observações e planos do portal antigo', largo: true,
+    titulo: 'Status, observações e planos do portal antigo', largo: true, fixo: true,
     corpo: `
       <p class="muted">Envie o arquivo <strong>Carteira comercial ACRO</strong> exportado da Análise Mensal do portal antigo
         (Carteira_Clientes_Prospects_ACRO_AAAA-MM-DD.xlsx). O portal localiza cada conta na carteira do vendedor e
