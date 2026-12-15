@@ -37,8 +37,8 @@ export function resolverNome(nome, perfis) {
   return aprox ? aprox.nome : null;
 }
 
-/** Lista de vendedores (perfis que têm carteira). */
-export const vendedores = (perfis) => perfis.filter((p) => p.ativo && !['aprendiz', 'tecnico'].includes(p.papel));
+/** Lista de vendedores (perfis que têm carteira). Diligenciadores não têm carteira. */
+export const vendedores = (perfis) => perfis.filter((p) => p.ativo && !['aprendiz', 'tecnico', 'diligenciamento'].includes(p.papel));
 
 /** Seletor "Base visualizada" usado pela gestão para escolher um vendedor. */
 export function seletorVendedor(perfis, atual, { todos = 'Todos os vendedores' } = {}) {

@@ -43,6 +43,7 @@ export const PAPEIS = {
   vendedor: 'Vendedor / Executivo',
   sdr: 'SDR / Prospecção',
   assistente: 'Assistente / Auxiliar comercial',
+  diligenciamento: 'Diligenciamento',
   aprendiz: 'Jovem Aprendiz',
   tecnico: 'Área técnica',
 };
@@ -54,20 +55,23 @@ export const PAPEIS_GESTAO = ['admin', 'gestor'];
  *  restrita: true → só entra quem tem a área liberada explicitamente
  *  (o administrador não tem acesso automático). Regra do portal v168. */
 const TODOS = ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'aprendiz', 'tecnico'];
+/** Papel "Diligenciamento" (15/12/2026): só as áreas do dia a dia do diligenciador.
+ *  A área Diligenciamento também dá acesso ao portal de Diligenciamento. */
+const COM_DILIG = [...TODOS, 'diligenciamento'];
 export const AREAS = [
-  { id: 'informe', titulo: 'Informe ACRO', grupo: 'Mercado', descricao: 'Notícias e oportunidades do mercado offshore em giro automático.', papeis: TODOS },
+  { id: 'informe', titulo: 'Informe ACRO', grupo: 'Mercado', descricao: 'Notícias e oportunidades do mercado offshore em giro automático.', papeis: COM_DILIG },
   { id: 'analise', titulo: 'Análise Mensal', grupo: 'Resultados', descricao: 'Faturamento, metas, Ritmo Comercial, carteira de clientes e planos de ação 5W2H.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'aprendiz'] },
   { id: 'orcamentos', titulo: 'Orçamentos reprovados', grupo: 'Resultados', descricao: 'Valores cotados, motivos de reprovação e oportunidades da carteira.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente'] },
   { id: 'relatorios', titulo: 'Relatórios', grupo: 'Resultados', descricao: 'Faturamento da GRAN SERVICE por período, produto e composição fiscal.', papeis: [], restrita: true },
   { id: 'visitas', titulo: 'Relatório de Visitas', grupo: 'Rotina comercial', descricao: 'Histórico dos relatórios de visita e acesso ao formulário.', papeis: TODOS.filter((p) => p !== 'tecnico') },
   { id: 'proposta', titulo: 'Ficha Técnica / Proposta', grupo: 'Rotina comercial', descricao: 'Gere a Proposta Técnica padronizada em Word ou PDF e consulte a biblioteca.', papeis: TODOS },
-  { id: 'diligenciamento', titulo: 'Diligenciamento', grupo: 'Rotina comercial', descricao: 'Acompanhe PV, cliente e datas de início, entrega prevista e finalização.', papeis: TODOS.filter((p) => p !== 'tecnico') },
-  { id: 'estoque', titulo: 'Estoque', grupo: 'Rotina comercial', descricao: 'Código, descrição e saldo disponível com rolagem automática.', papeis: TODOS },
+  { id: 'diligenciamento', titulo: 'Diligenciamento', grupo: 'Rotina comercial', descricao: 'Acompanhe PV, cliente e datas de início, entrega prevista e finalização.', papeis: COM_DILIG.filter((p) => p !== 'tecnico') },
+  { id: 'estoque', titulo: 'Estoque', grupo: 'Rotina comercial', descricao: 'Código, descrição e saldo disponível com rolagem automática.', papeis: COM_DILIG },
   { id: 'sdr', titulo: 'Gestão SDR', grupo: 'Rotina comercial', descricao: 'Empresas, contatos, retornos e histórico de prospecção.', papeis: [], restrita: true },
-  { id: 'documentos', titulo: 'Documentação de Clientes', grupo: 'Arquivos', descricao: 'Base compartilhada de documentos de clientes da equipe.', papeis: TODOS },
-  { id: 'notas', titulo: 'Notas', grupo: 'Arquivos', descricao: 'Espaço individual e privado: só você vê suas anotações e anexos.', papeis: TODOS },
-  { id: 'tarefas', titulo: 'Checklist de Tarefas', grupo: 'Equipe', descricao: 'Planner de rotina dos Jovens Aprendizes e tarefas atribuídas.', papeis: TODOS },
-  { id: 'feedbacks', titulo: 'Feedbacks', grupo: 'Equipe', descricao: 'Registros de desenvolvimento compartilhados pela gestão.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'tecnico'] },
+  { id: 'documentos', titulo: 'Documentação de Clientes', grupo: 'Arquivos', descricao: 'Base compartilhada de documentos de clientes da equipe.', papeis: COM_DILIG },
+  { id: 'notas', titulo: 'Notas', grupo: 'Arquivos', descricao: 'Espaço individual e privado: só você vê suas anotações e anexos.', papeis: COM_DILIG },
+  { id: 'tarefas', titulo: 'Checklist de Tarefas', grupo: 'Equipe', descricao: 'Planner de rotina dos Jovens Aprendizes e tarefas atribuídas.', papeis: COM_DILIG },
+  { id: 'feedbacks', titulo: 'Feedbacks', grupo: 'Equipe', descricao: 'Registros de desenvolvimento compartilhados pela gestão.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'tecnico', 'diligenciamento'] },
   { id: 'gestao', titulo: 'Painel de Gestão', grupo: 'Equipe', descricao: 'Estrutura, atividades, iniciativas, treinamentos, feedbacks e plano de carreira.', papeis: [], restrita: true },
   // Exclusiva do responsável pelos dados (perfis.responsavel_dados): não é concedida pela Administração.
   { id: 'dados', titulo: 'Atualização de Dados', grupo: 'Sistema', descricao: 'Envio do Mapaecossistema e atualização da Análise Mensal de cada vendedor.', papeis: [], exclusiva: true },
