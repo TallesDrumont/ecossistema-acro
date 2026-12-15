@@ -30,7 +30,7 @@ create table if not exists public.perfis (
   nome        text not null,
   email       text,
   papel       text not null default 'vendedor'
-              check (papel in ('admin','gestor','vendedor','sdr','assistente','aprendiz','tecnico')),
+              check (papel in ('admin','gestor','vendedor','sdr','assistente','aprendiz','tecnico','diligenciamento')),
   funcao      text,
   acessos     text[] not null default '{}',
   amplo       text[] not null default '{}',
@@ -112,10 +112,12 @@ begin
     when 'gestor'     then array['informe','analise','orcamentos','visitas','proposta','diligenciamento','estoque','documentos','notas','tarefas','feedbacks']
     when 'aprendiz'   then array['informe','analise','visitas','proposta','diligenciamento','estoque','documentos','notas','tarefas']
     when 'tecnico'    then array['informe','proposta','estoque','documentos','notas','tarefas']
+    when 'diligenciamento' then array['informe','diligenciamento','estoque','documentos','notas','tarefas','feedbacks']
     else                   array['informe','analise','orcamentos','visitas','proposta','diligenciamento','estoque','documentos','notas','tarefas','feedbacks']
   end;
-  insert into perfis (id, nome, email, papel, acessos, responsavel_dados)
+  insert into perfis (id, nome, email, papel, acessos, amplo, responsavel_dados)
   values (new.id, coalesce(new.raw_user_meta_data->>'nome', split_part(new.email,'@',1)), lower(new.email), v_papel, v_acessos,
+          case when v_papel = 'diligenciamento' then array['diligenciamento'] else '{}'::text[] end,
           lower(new.email) = 'talles.silva@acrocabo.com.br')
   on conflict (id) do nothing;
   return new;
@@ -484,7 +486,7 @@ declare
 begin
   if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'E-mail inválido.'; end if;
   if coalesce(length(p_codigo), 0) < 4 then raise exception 'O código precisa ter pelo menos 4 caracteres.'; end if;
-  if p_papel not in ('admin','gestor','vendedor','sdr','assistente','aprendiz','tecnico') then raise exception 'Papel inválido.'; end if;
+  if p_papel not in ('admin','gestor','vendedor','sdr','assistente','aprendiz','tecnico','diligenciamento') then raise exception 'Papel inválido.'; end if;
   if exists (select 1 from auth.users u where lower(u.email) = v_email) then raise exception 'Já existe um usuário com este e-mail.'; end if;
 
   -- Marca o cadastro como feito pelo portal (lido pelo gatilho criar_perfil; vale só nesta transação).
