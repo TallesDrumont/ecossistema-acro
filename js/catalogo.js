@@ -61,7 +61,7 @@ const COM_DILIG = [...TODOS, 'diligenciamento'];
 export const AREAS = [
   { id: 'informe', titulo: 'Informe ACRO', grupo: 'Mercado', descricao: 'Notícias e oportunidades do mercado offshore em giro automático.', papeis: COM_DILIG },
   { id: 'analise', titulo: 'Análise Mensal', grupo: 'Resultados', descricao: 'Faturamento, metas, Ritmo Comercial, carteira de clientes e planos de ação 5W2H.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'aprendiz'] },
-  { id: 'orcamentos', titulo: 'Orçamentos reprovados', grupo: 'Resultados', descricao: 'Valores cotados, motivos de reprovação e oportunidades da carteira.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente'] },
+  { id: 'orcamentos', titulo: 'Orçamentos reprovados', grupo: 'Resultados', descricao: 'Orçamentos perdidos, aprovados e pendentes por vendedor, com motivos, clientes e itens.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente'] },
   { id: 'relatorios', titulo: 'Relatórios', grupo: 'Resultados', descricao: 'Faturamento da GRAN SERVICE por período, produto e composição fiscal.', papeis: [], restrita: true },
   { id: 'visitas', titulo: 'Relatório de Visitas', grupo: 'Rotina comercial', descricao: 'Histórico dos relatórios de visita e acesso ao formulário.', papeis: TODOS.filter((p) => p !== 'tecnico') },
   { id: 'proposta', titulo: 'Ficha Técnica / Proposta', grupo: 'Rotina comercial', descricao: 'Gere a Proposta Técnica padronizada em Word ou PDF e consulte a biblioteca.', papeis: TODOS },
@@ -74,7 +74,7 @@ export const AREAS = [
   { id: 'feedbacks', titulo: 'Feedbacks', grupo: 'Equipe', descricao: 'Registros de desenvolvimento compartilhados pela gestão.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente', 'tecnico', 'diligenciamento'] },
   { id: 'gestao', titulo: 'Painel de Gestão', grupo: 'Equipe', descricao: 'Estrutura, atividades, iniciativas, treinamentos, feedbacks e plano de carreira.', papeis: [], restrita: true },
   // Exclusiva do responsável pelos dados (perfis.responsavel_dados): não é concedida pela Administração.
-  { id: 'dados', titulo: 'Atualização de Dados', grupo: 'Sistema', descricao: 'Envio do Mapaecossistema e atualização da Análise Mensal de cada vendedor.', papeis: [], exclusiva: true },
+  { id: 'dados', titulo: 'Atualização de Dados', grupo: 'Sistema', descricao: 'Envio do Mapaecossistema e dos Orçamentos Emitidos.', papeis: [], exclusiva: true },
   { id: 'admin', titulo: 'Administração', grupo: 'Sistema', descricao: 'Usuários, acessos, importações e configurações.', papeis: ['admin'] },
 ];
 

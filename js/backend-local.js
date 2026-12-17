@@ -203,6 +203,22 @@ export function criarBackend() {
       salvar();
     },
 
+    // Base de orçamentos (mesma regra da função importar_orcamentos do banco).
+    async importarOrcamentos({ grupos, arquivo, resumo }) {
+      const p = exigir(); if (!R.ehResponsavelDados(p)) throw new Error('Somente o responsável pelos dados atualiza os orçamentos.');
+      if (!grupos?.length) throw new Error('Nada para gravar.');
+      const id = uid(), agora = new Date().toISOString();
+      const alvo = (b) => b.modulo === 'orcamentos' && b.referencia === 'atual';
+      st.importacoes ||= []; st.versoes ||= [];
+      st.versoes = st.versoes.filter((v) => v.modulo !== 'orcamentos'); // no navegador cabe só uma versão anterior
+      st.versoes.push(...st.bases.filter(alvo).map((b) => ({ ...clone(b), importacao_id: id })));
+      st.bases = st.bases.filter((b) => !alvo(b));
+      for (const g of grupos) st.bases.push({ id: uid(), modulo: 'orcamentos', tipo: 'principal', referencia: 'atual', responsavel: g.responsavel, linhas: clone(g.linhas), arquivo, importado_por: p.nome, importado_em: agora });
+      st.importacoes.unshift({ id, modulo: 'orcamentos', referencia: 'atual', arquivo, hash: null, resumo: { ...(resumo || {}), tipos: ['principal'] }, importado_por: p.nome, importado_em: agora, desfeita_em: null });
+      salvar();
+      return { id };
+    },
+
     // Importação do Mapaecossistema (mesma regra da função importar_mapa do banco).
     async importarMapa({ referencia, semanal, mensal, arquivo, hash, resumo }) {
       const p = exigir(); if (!R.ehResponsavelDados(p)) throw new Error('Somente o responsável pelos dados atualiza a Análise Mensal.');

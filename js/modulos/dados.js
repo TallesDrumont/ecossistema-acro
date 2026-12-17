@@ -16,6 +16,7 @@ import { cabecalho } from '../comum.js';
 import { esc, brl, pct, nomeMes, opcoes, dataHoraBR, confirmar, toast, erro } from '../util.js';
 import { ICONES } from '../catalogo.js';
 import { importarMapa, avisoMapaAlterado } from './mapa.js';
+import { importarOrcamentos } from './orcamentos.js';
 
 const estado = { ref: null, resultado: null };
 const EXTENSOES = /\.(xlsx|xlsm|xls|ods)$/i;
@@ -33,8 +34,9 @@ export async function render(el, ctx) {
     recarregar();
   };
 
-  const [semanais, mensais, historico] = await Promise.all([
+  const [semanais, mensais, historico, histOrc] = await Promise.all([
     db.bases('analise', { tipo: 'semanal' }), db.bases('analise', { tipo: 'mensal' }), db.importacoes('analise', { limite: 12 }),
+    db.importacoes('orcamentos', { limite: 6 }),
   ]);
   const refs = [...new Set([...semanais, ...mensais].map((b) => b.referencia))].sort().reverse();
   if (!estado.ref || !refs.includes(estado.ref)) estado.ref = refs[0] || null;
@@ -61,7 +63,13 @@ export async function render(el, ctx) {
       </ol>
     </div>
     <div class="card" style="margin-bottom:16px" id="perfis"></div>
-    <div class="card" id="historico"></div>`;
+    <div class="card" id="historico"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><div><h3>Orçamentos (perdidos, aprovados e pendentes)</h3>
+        <p class="small muted">Envie a planilha Orçamentos Emitidos completa. A base de cada vendedor é atualizada após a prévia.</p></div>
+        <div class="row"><a class="btn secondary" href="#/orcamentos">Abrir Orçamentos</a><button class="btn" id="envio-orc">${ICONES.upload} Enviar Orçamentos Emitidos</button></div></div>
+    </div>
+    <div class="card" style="margin-top:16px" id="historico-orc"></div>`;
 
   const zona = el.querySelector('#zona');
   const escolher = () => importarMapa(ctx, concluir);
@@ -80,6 +88,8 @@ export async function render(el, ctx) {
 
   tabelaPerfis(el.querySelector('#perfis'), ctx, { semanais, mensais, refs, resultado, aoTrocar: recarregar });
   tabelaHistorico(el.querySelector('#historico'), historico, recarregar);
+  el.querySelector('#envio-orc').onclick = () => importarOrcamentos(ctx, recarregar);
+  historicoOrcamentos(el.querySelector('#historico-orc'), histOrc, recarregar);
 }
 
 function avisoConclusao(r) {
@@ -161,5 +171,19 @@ function tabelaHistorico(el, historico, aoMudar) {
     const i = historico.find((x) => x.id === b.dataset.desfazer);
     if (!(await confirmar(`Desfazer a atualização de ${nomeMes(i.referencia)} feita em ${dataHoraBR(i.importado_em)}? A Análise Mensal desse mês volta à versão anterior para todos os vendedores.`, { titulo: 'Desfazer atualização', ok: 'Desfazer', perigo: true }))) return;
     try { await db.restaurarImportacao(i.id); toast('Atualização desfeita.', 'ok'); aoMudar(); } catch (e) { erro(e, 'Não foi possível desfazer.'); }
+  }));
+}
+
+/** Envios da base de orçamentos, com "Desfazer" no último válido. */
+function historicoOrcamentos(el, historico, aoMudar) {
+  const ultima = historico.find((i) => !i.desfeita_em)?.id;
+  el.innerHTML = `<h3>Histórico dos orçamentos</h3>` + (historico.length ? `<div class="table-wrap"><table class="tbl responsive"><thead><tr><th>Data</th><th>Arquivo</th><th>Atualizado por</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${historico.map((i) => `<tr><td data-label="Data">${esc(dataHoraBR(i.importado_em))}</td><td data-label="Arquivo">${esc(i.arquivo || '—')}</td><td data-label="Atualizado por">${esc(i.importado_por || '—')}</td>
+      <td data-label="Situação">${i.desfeita_em ? `<span class="badge warn">Desfeita em ${esc(dataHoraBR(i.desfeita_em))}</span>` : '<span class="badge ok">Registrada</span>'}</td>
+      <td>${i.id === ultima ? `<button class="btn ghost sm" data-desfazer="${esc(i.id)}">Desfazer</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="empty">Nenhuma atualização registrada ainda.</p>');
+  el.querySelectorAll('[data-desfazer]').forEach((b) => (b.onclick = async () => {
+    if (!(await confirmar('Desfazer o último envio de orçamentos? A base volta à versão anterior para todos.', { titulo: 'Desfazer atualização', ok: 'Desfazer', perigo: true }))) return;
+    try { await db.restaurarImportacao(b.dataset.desfazer); toast('Atualização desfeita.', 'ok'); aoMudar(); } catch (e) { erro(e, 'Não foi possível desfazer.'); }
   }));
 }

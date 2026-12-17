@@ -58,7 +58,7 @@ export const podeGravarBase = (p, area) => (restrita(area) ? temAcesso(p, area) 
  *  pelo Mapaecossistema. Marcado no banco (perfis.responsavel_dados), só pelo SQL Editor. */
 export const ehResponsavelDados = (p) => !!p && p.ativo !== false && p.responsavel_dados === true;
 /** Ritmo semanal e indicadores mensais: gravados só pela importação do Mapaecossistema. */
-export const baseViaMapa = (modulo, tipo) => modulo === 'analise' && ['semanal', 'mensal'].includes(tipo);
+export const baseViaMapa = (modulo, tipo) => (modulo === 'analise' && ['semanal', 'mensal'].includes(tipo)) || modulo === 'orcamentos';
 /** Nome(s) de quem atualiza os dados, para as mensagens. */
 export const nomesResponsavelDados = (perfis) => (perfis || []).filter(ehResponsavelDados).map((p) => p.nome).join(' / ') || 'o responsável pelos dados';
 

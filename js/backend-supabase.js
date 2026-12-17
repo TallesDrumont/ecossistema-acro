@@ -183,6 +183,16 @@ export function criarBackend() {
       }
     },
 
+    /** Base de orçamentos, "tudo ou nada" (função importar_orcamentos no banco; só o responsável pelos dados). */
+    async importarOrcamentos({ grupos, arquivo, resumo }) {
+      const { data, error } = await sb.rpc('importar_orcamentos', { p_grupos: grupos, p_arquivo: arquivo || null, p_resumo: resumo || {} });
+      if (error && (error.code === 'PGRST202' || /could not find|does not exist|não existe/i.test(error.message || ''))) {
+        throw new Error('Atualização indisponível: rode no Supabase o SQL "atualizacao-2026-12-16-orcamentos.sql".');
+      }
+      falha(error, `Não foi possível gravar os orçamentos. ${error?.message || ''}`.trim());
+      return { id: data };
+    },
+
     /**
      * Importação do Mapaecossistema de um mês, "tudo ou nada" (função importar_mapa no banco):
      * valida de novo no servidor, guarda a versão anterior e registra a auditoria.
