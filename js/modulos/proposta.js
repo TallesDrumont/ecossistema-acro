@@ -30,8 +30,6 @@ const DICAS = {
 // valem os campos e regras do v168; nos demais, há um campo livre de informações.
 const CARTOES = [
   { id: 'cabos', icone: '🧵', titulo: 'Cabos de aço', desc: 'Cabos de aço em bobina', material: 'CABO DE AÇO' },
-  { id: 'cordoalhas', icone: '🪢', titulo: 'Cordoalhas', desc: 'Cordoalhas de aço', material: 'CORDOALHAS' },
-  { id: 'plastificacao', icone: '🎨', titulo: 'Plastificação', desc: 'Revestimento de cabos', material: 'PLASTIFICAÇÃO' },
   { id: 'cordas', icone: '🧶', titulo: 'Cordas', desc: 'Cordas sintéticas e naturais', material: 'CORDAS' },
   { id: 'cintas', icone: '🎗', titulo: 'Cintas / Protetores', desc: 'Cintas de elevação e protetores', material: 'CINTAS / PROTETORES' },
   { id: 'lacos', icone: '➰', titulo: 'Laços / Lingas de cabos de aço', desc: 'Laços e lingas de cabo de aço', material: 'LINGA' },
