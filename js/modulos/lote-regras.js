@@ -247,31 +247,38 @@ export function tratarConversao(abas, { resolver } = {}) {
 }
 
 // ------------------------------------------------------------- metas
-/** Meta mensal de faturamento por vendedor (planilha Faturamento por Vendedor). */
+/**
+ * Meta mensal e faturamento do mês por vendedor (planilha Faturamento por Vendedor).
+ * Decisão de 21/12/2026: o faturamento e a meta do mês vêm desta planilha.
+ */
 export function tratarMetas(abas, { resolver } = {}) {
-  const erros = [], avisos = [], porVendedor = {};
+  const erros = [], avisos = [], porVendedor = {}, faturamento = {};
   let achou = false;
   for (const linhas of Object.values(abas)) {
     const i = linhas.findIndex((l) => (l || []).some((c) => norm(c) === 'META FATURAMENTO'));
     if (i < 0) continue;
     const cab = linhas[i].map(norm), cr = cab.indexOf('REPRESENTANTE'), cm = cab.indexOf('META FATURAMENTO');
+    const cf = cab.findIndex((c) => c.startsWith('VALOR FATURAMENTO'));
     if (cr < 0) continue;
     achou = true;
     for (const l of linhas.slice(i + 1)) {
       const nome = String(l?.[cr] ?? '').trim();
       if (!nome) continue; // linha de total
+      const vend = resolver(nome);
+      if (!vend) { avisos.push(`Representante "${nome}" não corresponde a nenhum perfil do portal; meta e faturamento ignorados.`); continue; }
+      const fv = cf >= 0 ? paraNumero(l[cf]) : null;
+      if (fv !== null && fv >= 0) faturamento[vend] = arred(fv);
       const meta = paraNumero(l[cm]);
       if (meta === null || meta < 0) { avisos.push(`${nome}: meta ilegível; ignorada.`); continue; }
-      const vend = resolver(nome);
-      if (!vend) { avisos.push(`Representante "${nome}" não corresponde a nenhum perfil do portal; meta ignorada.`); continue; }
       if (meta < 100) { avisos.push(`${vend}: meta de ${meta.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} parece preenchimento (não é meta real); foi ignorada e o percentual aparece como "Sem meta".`); continue; }
       porVendedor[vend] = arred(meta);
     }
     break;
   }
   if (!achou) erros.push('Não encontrei as colunas Representante e Meta Faturamento.');
-  else if (!Object.keys(porVendedor).length) erros.push('Nenhuma meta válida na planilha.');
-  return { erros, avisos, porVendedor, total: arred(Object.values(porVendedor).reduce((a, b) => a + b, 0)) };
+  else if (!Object.keys(porVendedor).length && !Object.keys(faturamento).length) erros.push('Nenhuma meta válida na planilha.');
+  const soma = (o) => arred(Object.values(o).reduce((a, b) => a + b, 0));
+  return { erros, avisos, porVendedor, faturamento, total: soma(porVendedor), totalFaturamento: soma(faturamento) };
 }
 
 // ------------------------------------------------------------- Análise Mensal
@@ -292,13 +299,15 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
   const consolidado = CONFIG.CONSOLIDADO_SETOR;
   const avisos = [], infos = [], previa = [], gravacao = [];
   const refs = new Set(fat ? Object.keys(fat.meses) : []);
+  // Faturamento do mês por vendedor vindo da planilha Faturamento por Vendedor (sem quebra por semana).
+  const totais = metas?.faturamento && Object.keys(metas.faturamento).length ? metas.faturamento : null;
   if ((conv || metas) && !refs.size && referenciaPadrao) refs.add(referenciaPadrao);
   for (const referencia of [...refs].sort()) {
     const mes = fat?.meses?.[referencia] || null;
     const exSem = semanaisExistentes.filter((x) => x.referencia === referencia && x.vendedor !== consolidado);
     const exCons = semanaisExistentes.filter((x) => x.referencia === referencia && x.vendedor === consolidado);
     const exMen = new Map(mensaisExistentes.filter((b) => b.referencia === referencia).map((b) => [b.responsavel, b.linhas?.[0] || {}]));
-    const vendedores = [...new Set([...(mes ? Object.keys(mes.vendedores) : []), ...exSem.map((x) => x.vendedor), ...(metas ? Object.keys(metas.porVendedor) : [])])]
+    const vendedores = [...new Set([...(mes ? Object.keys(mes.vendedores) : []), ...exSem.map((x) => x.vendedor), ...(metas ? Object.keys(metas.porVendedor) : []), ...(totais ? Object.keys(totais) : [])])]
       .sort((a, b) => a.localeCompare(b, 'pt-BR'));
     let semanal = null;
     const semMeta = [];
@@ -312,10 +321,16 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
         const linhas = []; let acum = 0;
         for (let s = 1; s <= ultima; s++) {
           const base = ex.get(s) || null;
-          if (!mes) { if (base) linhas.push(Object.fromEntries(CAMPOS_SEM.map((k) => [k, base[k] ?? null]))); continue; }
-          acum = arred(acum + (dados.semanas[s] || 0));
+          // Semanas anteriores ficam como estão; só a semana atual recebe o total do mês da planilha de metas.
+          if (!mes || (totais && s < ultima)) { if (base) linhas.push(Object.fromEntries(CAMPOS_SEM.map((k) => [k, base[k] ?? null]))); continue; }
+          let semanalVal;
+          if (totais) {
+            const tot = totais[vend];
+            if (tot === undefined) { if (base) linhas.push(Object.fromEntries(CAMPOS_SEM.map((k) => [k, base[k] ?? null]))); continue; }
+            semanalVal = arred(Math.max(0, tot - (Number(linhas[linhas.length - 1]?.acumMes) || 0))); acum = tot;
+          } else { acum = arred(acum + (dados.semanas[s] || 0)); semanalVal = arred(dados.semanas[s] || 0); }
           const carry = Object.fromEntries(CARREGAR.map((k) => [k, (base ? base[k] : ref0?.[k]) ?? null]));
-          const l = { ...Object.fromEntries(CAMPOS_SEM.map((k) => [k, null])), ...carry, semana: s, semanal: arred(dados.semanas[s] || 0), acumMes: acum };
+          const l = { ...Object.fromEntries(CAMPOS_SEM.map((k) => [k, null])), ...carry, semana: s, semanal: semanalVal, acumMes: acum };
           if (trimestreValido(referencia)) {
             const m0 = inicioTri(referencia), [a, m] = referencia.split('-').map(Number); let soma = acum, falta = false;
             for (let mm = m0; mm < m; mm++) {
@@ -357,9 +372,9 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
     // Indicadores do mês: faturamento, pedidos, ticket e conversão
     const comConversao = conv?.porAno?.[referencia.slice(0, 4)] || null;
     let mensal = null;
-    if (mes || comConversao) {
+    if (mes || comConversao || totais) {
       const grupos = new Map(mensaisExistentes.filter((b) => b.referencia === referencia).map((b) => [b.responsavel, b.linhas]));
-      const nomes = new Set([...(mes ? Object.keys(mes.vendedores) : []), ...(comConversao ? Object.keys(comConversao) : [])]);
+      const nomes = new Set([...(mes ? Object.keys(mes.vendedores) : []), ...(comConversao ? Object.keys(comConversao) : []), ...(totais ? Object.keys(totais) : [])]);
       for (const vend of nomes) {
         const antigo = exMen.get(vend) || {};
         const d = mes?.vendedores?.[vend];
@@ -368,6 +383,10 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
         if (d) {
           const pedidos = d.pedidos.size;
           Object.assign(linha, { faturamentoInformado: d.total, faturamentoBase: d.total, pedidos, ticket: pedidos > 0 ? arred(d.total / pedidos) : null });
+        }
+        if (totais && totais[vend] !== undefined) {
+          linha.faturamentoInformado = totais[vend]; linha.faturamentoBase = totais[vend];
+          if (linha.pedidos > 0) linha.ticket = arred(totais[vend] / linha.pedidos);
         }
         if (comConversao && comConversao[vend] !== undefined) linha.conversao = comConversao[vend];
         grupos.set(vend, [linha]);

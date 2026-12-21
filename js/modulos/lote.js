@@ -259,7 +259,7 @@ export function atualizarEmLote(ctx, aoConcluir) {
           <td class="num">${p.semana ? (p.metaMensal > 0 ? pct((p.acumMes / p.metaMensal) * 100, 1) : 'Sem meta') : '—'}</td><td class="num">${p.pedidos ?? '—'}</td><td class="num">${brl(p.ticket)}</td>
           <td class="num">${p.conversao !== null && p.conversao !== undefined ? pct(p.conversao * 100, 1) : '—'}</td></tr>`).join('')}</tbody></table></div>`);
     }
-    if (metas && !metas.erros.length) partes.push(`<p class="small muted">Metas mensais de ${num(Object.keys(metas.porVendedor).length)} vendedores, somando ${brl(metas.total)}, da planilha Faturamento por Vendedor. Previsibilidade e passivo já gravados são mantidos.</p>`);
+    if (metas && !metas.erros.length) partes.push(`<div class="alert info">Faturamento do mês e meta vêm da planilha <strong>Faturamento por Vendedor</strong>: ${brl(metas.totalFaturamento)} de faturamento em ${num(Object.keys(metas.faturamento).length)} vendedores e metas somando ${brl(metas.total)}${metas.total > 0 ? ` (${pct((metas.totalFaturamento / metas.total) * 100, 1)})` : ''}. As semanas anteriores já gravadas ficam como estão e a semana atual recebe a diferença. O Faturamento Analítico serve para pedidos e ticket. Previsibilidade e passivo já gravados são mantidos.</div>`);
     if (conv && !conv.erros.length) partes.push('<p class="small muted">A conversão é a taxa de orçamentos aprovados do ano, por vendedor, da planilha Conversão (Q).</p>');
     return partes.join('');
   }
