@@ -17,6 +17,7 @@ import { esc, brl, pct, nomeMes, opcoes, dataHoraBR, confirmar, toast, erro } fr
 import { ICONES } from '../catalogo.js';
 import { importarMapa, avisoMapaAlterado } from './mapa.js';
 import { importarOrcamentos } from './orcamentos.js';
+import { atualizarEmLote, pastaVinculada } from './lote.js';
 
 const estado = { ref: null, resultado: null };
 const EXTENSOES = /\.(xlsx|xlsm|xls|ods)$/i;
@@ -41,11 +42,17 @@ export async function render(el, ctx) {
   const refs = [...new Set([...semanais, ...mensais].map((b) => b.referencia))].sort().reverse();
   if (!estado.ref || !refs.includes(estado.ref)) estado.ref = refs[0] || null;
   const resultado = estado.resultado; estado.resultado = null; // o aviso de conclusão aparece uma vez
+  const pasta = await pastaVinculada().catch(() => null);
 
   el.innerHTML = cabecalho('Administração dos dados', 'Atualização de Dados',
     'Envie o Mapaecossistema para atualizar a Análise Mensal de cada vendedor. Área exclusiva do responsável pelos dados.',
     '<a class="btn secondary" href="#/analise">Abrir a Análise Mensal</a>') + `
     ${resultado ? avisoConclusao(resultado) : ''}
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-head"><div><h3>Atualizar tudo pela pasta Base de Dados</h3>
+        <p class="small muted">Carteira, estoque, faturamento, conversão e visitas de uma vez: o portal lê as planilhas exportadas do DBC, trata os dados e mostra a prévia antes de gravar.${pasta ? ` Pasta vinculada: <strong>${esc(pasta.name)}</strong>.` : ''}</p></div>
+        <button class="btn" id="lote">${ICONES.upload} Atualizar tudo</button></div>
+    </div>
     <div class="card" style="margin-bottom:16px">
       <div class="card-head"><div><h3>Enviar o Mapaecossistema</h3>
         <p class="small muted">Arquivo .xlsx ou .ods salvo no LibreOffice. A planilha é lida só neste computador: o arquivo não é enviado a nenhum servidor, só os números conferidos.</p></div></div>
@@ -71,6 +78,7 @@ export async function render(el, ctx) {
     </div>
     <div class="card" style="margin-top:16px" id="historico-orc"></div>`;
 
+  el.querySelector('#lote').onclick = () => atualizarEmLote(ctx, concluir);
   const zona = el.querySelector('#zona');
   const escolher = () => importarMapa(ctx, concluir);
   zona.onclick = escolher;

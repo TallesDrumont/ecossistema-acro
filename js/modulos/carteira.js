@@ -254,7 +254,7 @@ async function emLotes(itens, fn, aoAvancar, paralelo = 6) {
 }
 
 // ------------------------------------------------------------- janela de importação
-export function importarCarteiraERP(ctx, existentes, redesenhar) {
+export function importarCarteiraERP(ctx, existentes, redesenhar, { arquivo: inicial = null } = {}) {
   const m = modal({
     titulo: 'Atualizar carteira de clientes e prospects', largo: true,
     corpo: `
@@ -392,6 +392,11 @@ export function importarCarteiraERP(ctx, existentes, redesenhar) {
       btnOk.disabled = false; btnOk.textContent = 'Confirmar atualização';
     }
   };
+  // Arquivo já escolhido (atualização em lote pela pasta Base de Dados): preenche o campo e lê.
+  if (inicial) {
+    try { const dt = new DataTransfer(); dt.items.add(inicial); form.arquivo.files = dt.files; } catch { /* navegador sem DataTransfer: o usuário escolhe o arquivo */ }
+    if (form.arquivo.files[0]) m.el.querySelector('[data-ler]').click();
+  }
   return m;
 }
 
