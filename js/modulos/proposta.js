@@ -41,7 +41,7 @@ const CARTOES = [
   { id: 'analise', outros: true, icone: '🔍', titulo: 'Requisição de análise', desc: 'Substituição de item já cadastrado', material: 'REQUISIÇÃO DE ANÁLISE' },
 ];
 // Tipos de acessório, na ordem da lista suspensa; cada tipo muda os campos abaixo dele.
-const ACESSORIOS = [['SAPATILHO', 'SAPATILHO'], ['GRAMPO', 'GRAMPO'], ['ESTICADOR', 'ESTICADOR'], ['MANILHA', 'MANILHA'], ['GANCHO', 'GANCHO'], ['MOSQUETÃO', 'MOSQUETÃO'], ['TENSIONADOR', 'TENSIONADOR'], ['DESTORCEDOR', 'DESTORCEDOR'], ['OLHAL', 'OLHAL'], ['SOQUETE', 'SOQUETE'], ['ANELÃO', 'ANELÃO'], ['ANEL C/ SUB ELO', 'ANEL C/ SUB ELO'], ['ACROPRESS', 'ACROPRESS'], ['TERMINAL PRENSADO', 'TERMINAL PRENSADO'], ['CATRACA', 'CATRACA'], ['ELO DE LIGAÇÃO', 'ELO DE LIGAÇÃO'], ['OUTROS', 'OUTROS']];
+const ACESSORIOS = [['SAPATILHO', 'SAPATILHO'], ['GRAMPO', 'GRAMPO'], ['ESTICADOR', 'ESTICADOR'], ['MANILHA', 'MANILHA'], ['GANCHO', 'GANCHO'], ['MOSQUETÃO', 'MOSQUETÃO'], ['TENSIONADOR', 'TENSIONADOR'], ['DESTORCEDOR', 'DESTORCEDOR'], ['OLHAL', 'OLHAL'], ['SOQUETE', 'SOQUETE'], ['ANELÃO', 'ANELÃO'], ['ANEL C/ SUB ELO', 'ANEL C/ SUB ELO'], ['OUTROS', 'OUTROS']];
 const INFO = 'INFORMAÇÕES';
 // Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
 const SN = ['SIM', 'NÃO'];
