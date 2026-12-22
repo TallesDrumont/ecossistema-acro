@@ -3,6 +3,7 @@
    leitura de Excel e geração de planilhas-modelo.
    ===================================================================== */
 import { CONFIG } from './config.js';
+import { animar } from './movimento.js';
 
 // Bibliotecas abertas ficam em assets/vendor e são carregadas sob demanda.
 const LIB_XLSX = '../assets/vendor/xlsx.min.js'; // SheetJS 0.18.5 (Apache-2.0), empacotada localmente
@@ -99,7 +100,8 @@ export function toast(msg, tipo = 'ok') {
   el.className = `toast ${tipo === 'erro' ? 'erro' : ''}`;
   el.textContent = msg;
   document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), tipo === 'erro' ? 7000 : 4000);
+  animar(el, [{ opacity: 0, translate: '0 16px' }, { opacity: 1, translate: '0 0' }], { duration: 240 });
+  setTimeout(() => animar(el, [{ opacity: 1 }, { opacity: 0, translate: '12px 0' }], { duration: 180, fill: 'forwards' }).then(() => el.remove()), tipo === 'erro' ? 7000 : 4000);
 }
 
 /** Mostra a mensagem de erro de uma exceção de forma amigável. */
@@ -122,12 +124,23 @@ export function modal({ titulo, corpo, rodape = '', largo = false, aoFechar, fix
       <div class="modal-body">${corpo}</div>
       ${rodape ? `<div class="modal-foot">${rodape}</div>` : ''}
     </div>`;
-  const fechar = () => { back.remove(); document.removeEventListener('keydown', onKey); aoFechar && aoFechar(); };
+  let fechada = false;
+  // O resultado sai na hora; só a imagem da janela leva 140 ms para sumir, já sem receber cliques.
+  const fechar = () => {
+    if (fechada) return;
+    fechada = true;
+    document.removeEventListener('keydown', onKey);
+    back.inert = true; back.style.pointerEvents = 'none';
+    animar(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).then(() => back.remove());
+    aoFechar && aoFechar();
+  };
   // fixo: janelas de importação não fecham com Esc nem com clique fora (só pelos botões), para não perder a prévia.
   const onKey = (ev) => ev.key === 'Escape' && !fixo && fechar();
   back.addEventListener('click', (ev) => { if ((ev.target === back && !fixo) || ev.target.closest('[data-fechar]')) fechar(); });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(back);
+  animar(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+  animar(back.querySelector('.modal'), [{ translate: '0 18px', scale: .985 }, { translate: '0 0', scale: 1 }], { duration: 260 });
   const primeiro = back.querySelector('input, select, textarea');
   primeiro && setTimeout(() => primeiro.focus(), 30);
   return { el: back.querySelector('.modal'), fechar };

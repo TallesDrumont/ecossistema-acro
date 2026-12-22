@@ -9,6 +9,7 @@ import { db } from '../db.js';
 import { cabecalho, abrirImportador, tabelaPrevia } from '../comum.js';
 import { esc, norm, num, paraNumero, dataHoraBR, debounce, opcoes, aoSair, limparTimers } from '../util.js';
 import { ICONES } from '../catalogo.js';
+import { reduzido } from '../movimento.js';
 
 const CAMPOS = [
   { campo: 'codigo', rotulos: ['Código', 'Codigo', 'Código produto', 'Cód. Item', 'Cod Item', 'Item'], obrigatorio: true },
@@ -45,7 +46,6 @@ export async function render(el, ctx) {
       <div class="ticker" id="ticker" aria-label="Quadro de estoque com rolagem automática"><div class="ticker-inner" id="lista"></div></div>
     </div>`;
 
-  let pos = 0, rodando = true, raf;
   const filtrar = () => {
     const q = norm(el.querySelector('#busca').value);
     const f = el.querySelector('#familia').value;
@@ -56,38 +56,19 @@ export async function render(el, ctx) {
   const linha = (x) => `<div class="item ${baixo(x) ? 'baixo' : ''}"><span><strong>${esc(x.codigo)}</strong></span>
     <span>${esc(x.descricao)}<br><span class="small muted">${esc(x.familia || 'Sem família')}</span></span>
     <span class="q">${num(x.quantidade)} ${esc(un(x))}${baixo(x) ? '<br><span class="badge danger">baixo</span>' : ''}</span></div>`;
+  const quadro = quadroGiro(el.querySelector('#ticker'), linha, { velocidade: 24, minimo: 8 });
   const desenhar = () => {
     const l = filtrar();
-    const lista = el.querySelector('#lista');
-    pos = 0;
-    if (!l.length) { lista.innerHTML = `<p class="empty">${itens.length ? 'Nenhum item para os filtros.' : 'Nenhum item disponível. Um administrador precisa publicar a planilha de estoque.'}</p>`; return; }
-    // Duplica a lista para o giro contínuo quando ela é maior que o quadro.
-    lista.innerHTML = l.map(linha).join('') + (l.length > 8 ? l.map(linha).join('') : '');
+    if (!l.length) return quadro.vazio(itens.length ? 'Nenhum item para os filtros.' : 'Nenhum item disponível. Um administrador precisa publicar a planilha de estoque.');
+    quadro.definir(l);
   };
-  const girar = () => {
-    const lista = el.querySelector('#lista');
-    if (!lista) return;
-    if (rodando && lista.children.length > 16) {
-      pos += 0.4;
-      if (pos >= lista.scrollHeight / 2) pos = 0;
-      lista.style.transform = `translateY(${-pos}px)`;
-    }
-    raf = requestAnimationFrame(girar);
-  };
-  const ticker = el.querySelector('#ticker');
-  ticker.addEventListener('mouseenter', () => { rodando = false; });
-  ticker.addEventListener('mouseleave', () => { rodando = el.querySelector('#giro').dataset.p !== '1'; });
-  // Rolagem manual quando o giro está pausado.
-  ticker.addEventListener('wheel', (e) => { if (!rodando) { pos = Math.max(0, pos + e.deltaY); el.querySelector('#lista').style.transform = `translateY(${-pos}px)`; e.preventDefault(); } }, { passive: false });
-  el.querySelector('#giro').onclick = (e) => {
-    const b = e.currentTarget; const p = b.dataset.p === '1';
-    b.dataset.p = p ? '0' : '1'; rodando = p; b.textContent = p ? '❚❚ Pausar giro' : '▶ Retomar giro';
-  };
+  const giro = el.querySelector('#giro');
+  if (reduzido()) giro.classList.add('hidden'); // lista completa com rolagem comum: não há giro para pausar
+  giro.onclick = () => { const p = quadro.alternar(); giro.textContent = p ? '▶ Retomar giro' : '❚❚ Pausar giro'; };
   el.querySelector('#busca').oninput = debounce(desenhar);
   el.querySelector('#familia').onchange = desenhar;
   el.querySelector('#sobaixo').onchange = desenhar;
-  desenhar(); raf = requestAnimationFrame(girar);
-  aoSair(() => cancelAnimationFrame(raf));
+  desenhar();
 
   el.querySelector('#importar')?.addEventListener('click', () => abrirImportador({
     titulo: 'Atualizar base de estoque',
@@ -119,19 +100,66 @@ export async function giroInicio(el) {
   el.innerHTML = `<div class="card" style="height:100%"><div class="card-head" style="margin-bottom:8px"><div><div class="eyebrow">Estoque · giro automático</div><h3 style="margin:0">Disponibilidade de itens</h3></div>
     <a class="btn secondary sm" href="#/estoque">Abrir</a></div>
     <div class="ticker" style="height:300px"><div class="ticker-inner" id="mini"></div></div>
-    <p class="small muted" style="margin:6px 0 0">${itens.length ? `${num(itens.length)} itens · ${num(itens.filter((x) => x.quantidade < CONFIG.ESTOQUE_BAIXO).length)} com estoque baixo` : 'Base de estoque ainda não publicada.'}</p></div>`;
+    <div class="row mini-pe"><p class="small muted">${itens.length ? `${num(itens.length)} itens · ${num(itens.filter((x) => x.quantidade < CONFIG.ESTOQUE_BAIXO).length)} com estoque baixo` : 'Base de estoque ainda não publicada.'}</p><span class="spacer"></span><button class="btn ghost sm" id="mini-giro" aria-label="Pausar giro do estoque">❚❚</button></div></div>`;
   const lista = el.querySelector('#mini');
   const linha = (x) => `<div class="item ${x.quantidade < CONFIG.ESTOQUE_BAIXO ? 'baixo' : ''}" style="grid-template-columns:80px 1fr 80px"><strong class="small">${esc(x.codigo)}</strong><span class="small">${esc(x.descricao)}</span><span class="q small">${num(x.quantidade)} ${esc(x.unidade || unidadePadrao(x.descricao))}</span></div>`;
-  if (!itens.length) { lista.innerHTML = '<p class="empty">Nenhum item disponível.</p>'; return; }
-  lista.innerHTML = itens.map(linha).join('') + (itens.length > 6 ? itens.map(linha).join('') : '');
-  let pos = 0, raf, parado = false;
-  lista.parentElement.addEventListener('mouseenter', () => { parado = true; });
-  lista.parentElement.addEventListener('mouseleave', () => { parado = false; });
-  const girar = () => {
-    if (!document.body.contains(lista)) return;
-    if (!parado && itens.length > 6) { pos += 0.35; if (pos >= lista.scrollHeight / 2) pos = 0; lista.style.transform = `translateY(${-pos}px)`; }
-    raf = requestAnimationFrame(girar);
+  const quadro = quadroGiro(lista.parentElement, linha, { velocidade: 21, minimo: 6 });
+  const b = el.querySelector('#mini-giro');
+  if (!itens.length) { b.remove(); return quadro.vazio('Nenhum item disponível.'); }
+  quadro.definir(itens);
+  if (reduzido() || itens.length <= 6) return b.remove();
+  b.onclick = () => { const p = quadro.alternar(); b.textContent = p ? '▶' : '❚❚'; b.setAttribute('aria-label', p ? 'Retomar giro do estoque' : 'Pausar giro do estoque'); };
+}
+
+/**
+ * Quadro com giro contínuo. Mantém só 16 linhas na página e as reaproveita: a que sai
+ * por cima volta por baixo com o item seguinte. Assim 3 mil itens pesam o mesmo que 16.
+ * Com "reduzir movimento" (ou poucos itens) vira uma lista completa com rolagem comum.
+ */
+function quadroGiro(quadro, linha, { velocidade, minimo }) {
+  const LINHAS = 16;
+  const lista = quadro.querySelector('.ticker-inner');
+  let itens = [], inicio = 0, desloc = 0, alturas = 0, gira = false, pausado = false, sobre = false, visivel = true, raf = 0, antes = 0;
+  const no = (k) => { const t = document.createElement('template'); t.innerHTML = linha(itens[((k % itens.length) + itens.length) % itens.length]).trim(); return t.content.firstElementChild; };
+  const mover = (dy) => {
+    desloc += dy;
+    let h;
+    while (desloc >= (h = alturas ||= lista.firstElementChild.offsetHeight) && h) { // uma linha saiu por cima
+      desloc -= h; lista.firstElementChild.remove(); lista.append(no(inicio + LINHAS)); inicio++; alturas = 0;
+    }
+    while (desloc < 0) { // rolagem manual para trás
+      inicio--; lista.lastElementChild.remove(); lista.prepend(no(inicio)); alturas = lista.firstElementChild.offsetHeight; desloc += alturas;
+      if (!alturas) { desloc = 0; break; }
+    }
+    lista.style.transform = `translateY(${-desloc}px)`;
   };
-  raf = requestAnimationFrame(girar);
-  aoSair(() => cancelAnimationFrame(raf));
+  const passo = (t) => { mover(Math.min(100, t - antes) / 1000 * velocidade); antes = t; raf = requestAnimationFrame(passo); };
+  const avaliar = () => {
+    const deve = gira && !pausado && !sobre && visivel;
+    if (deve && !raf) { antes = performance.now(); raf = requestAnimationFrame(passo); }
+    if (!deve && raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  quadro.tabIndex = 0;
+  const parar = (v) => () => { sobre = v; avaliar(); };
+  quadro.addEventListener('mouseenter', parar(true)); quadro.addEventListener('mouseleave', parar(false));
+  quadro.addEventListener('focus', parar(true)); quadro.addEventListener('blur', parar(false));
+  quadro.addEventListener('wheel', (e) => { if (gira && !raf) { mover(e.deltaY); e.preventDefault(); } }, { passive: false });
+  quadro.addEventListener('keydown', (e) => { const d = { ArrowDown: 60, ArrowUp: -60 }[e.key]; if (gira && d) { mover(d); e.preventDefault(); } });
+  const io = new IntersectionObserver(([e]) => { visivel = e.isIntersecting; avaliar(); }); // fora da tela, não gasta nada
+  io.observe(quadro);
+  aoSair(() => { gira = false; avaliar(); io.disconnect(); });
+  const preparar = (girar) => {
+    gira = girar; inicio = 0; desloc = 0; alturas = 0; lista.style.transform = '';
+    quadro.classList.toggle('girando', girar); quadro.classList.toggle('estatico', !girar); quadro.scrollTop = 0;
+  };
+  return {
+    vazio(msg) { preparar(false); lista.innerHTML = `<p class="empty">${msg}</p>`; avaliar(); },
+    definir(novos) {
+      itens = novos; preparar(!reduzido() && itens.length > minimo);
+      lista.innerHTML = gira ? '' : itens.map(linha).join('');
+      if (gira) for (let k = 0; k < LINHAS; k++) lista.append(no(k));
+      avaliar();
+    },
+    alternar() { pausado = !pausado; avaliar(); return pausado; },
+  };
 }

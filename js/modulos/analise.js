@@ -18,6 +18,7 @@ import {
   esc, norm, brl, brlCurto, pct, num, paraNumero, nomeMes, mesAtual, MESES, lerExcel, hojeISO,
   modal, lerForm, toast, erro, confirmar, opcoes, debounce, paginar, barras, dataBR, dataHoraBR,
 } from '../util.js';
+import { esqueleto } from '../movimento.js';
 import { ICONES } from '../catalogo.js';
 import { nomesResponsavelDados } from '../regras.js';
 import { painelRitmo, linhasRitmo, ultimaSemana } from './ritmo.js';
@@ -67,7 +68,7 @@ export async function render(el, ctx) {
 
   const painel = el.querySelector('#painel');
   const desenharAba = async () => {
-    painel.innerHTML = '<p class="muted">Carregando…</p>';
+    painel.innerHTML = esqueleto([130, 146, 146]);
     try {
       const f = { mes: abaMes, semanal: (p, c) => painelRitmo(p, c), carteira: abaCarteira, planos: abaPlanos, anual: abaAnual }[estado.aba];
       await f(painel, ctx, desenharAba);

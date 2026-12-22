@@ -1,0 +1,123 @@
+/* =====================================================================
+   MOVIMENTO — estilos das animações e ajustes de layout (22/12/2026).
+   Carregado depois de app.css. Para desligar tudo, basta retirar o <link>
+   em index.html: o portal volta ao visual anterior.
+   Regra: só se move o que é clicável, o que acabou de chegar ou o que mudou.
+   ===================================================================== */
+:root { --mv-rapido: 140ms; --mv-medio: 260ms; --mv-curva: cubic-bezier(.2,.7,.2,1); }
+
+/* ---------- Ajustes estáticos (valem com ou sem movimento) ---------- */
+.kpi { container-type: inline-size; }
+.kpi .val { font-size: clamp(1rem, 12cqi, 1.5rem); font-variant-numeric: tabular-nums; }
+.tbl .num, .bars .v, .ticker .q { font-variant-numeric: tabular-nums; }
+@media (min-width: 901px) { .btn.menu-btn { display: none; } } /* só tem função no celular */
+
+/* Foco visível: verde sobre branco (o limão sozinho não tinha contraste) */
+.input:focus { outline: 2px solid var(--forest); outline-offset: 0; box-shadow: 0 0 0 5px #b8e51e66; }
+:where(a, button, [tabindex="0"]):focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; box-shadow: 0 0 0 5px #b8e51e88; }
+.sidebar a:focus-visible, .informe :focus-visible, .hero :focus-visible { outline-color: var(--lime); box-shadow: none; }
+.content:focus { outline: none; }
+
+/* Marcador do menu e traço das abas */
+.nav { position: relative; }
+.nav a { position: relative; }
+.nav-marca { position: absolute; left: 0; right: 0; top: 0; border-radius: 10px; background: var(--lime); }
+.nav:not(.com-marca) .nav-marca { display: none; }
+.nav.com-marca a.active, .nav.com-marca a.active:hover { background: transparent; }
+.tabs button { position: relative; }
+.tabs button.active { border-bottom-color: transparent; }
+.tabs button.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--lime); transform-origin: left; }
+
+/* Cartões de acesso */
+.tile { position: relative; overflow: hidden; }
+.tile::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--lime); transform: scaleX(0); transform-origin: left; }
+.tile:hover::before, .tile:focus-visible::before { transform: none; }
+.tile:hover .ic, .tile:focus-visible .ic { background: var(--lime); }
+.seta { display: inline-block; font-style: normal; }
+.tbl tr.clickable:hover td:first-child { box-shadow: inset 3px 0 0 var(--lime); }
+.topbar.rolou { box-shadow: 0 6px 18px #07392a1a; }
+.progress > div, .bars .bar > div { transform-origin: left; }
+
+/* Cabo de aço: assinatura do portal */
+.cabo { display: block; position: relative; overflow: hidden; height: 6px; border-radius: 99px; }
+.cabo::before {
+  content: ""; position: absolute; inset: 0 0 0 -14px;
+  background: linear-gradient(#ffffff80, #ffffff00 45%, #043b2c59), repeating-linear-gradient(60deg, var(--lime) 0 10px, #86a916 10px 12px);
+}
+.login-card { position: relative; overflow: hidden; border-top: 0; }
+.login-card > .cabo { position: absolute; inset: 0 0 auto; border-radius: 0; }
+.abertura { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.abertura img { height: 64px; }
+.abertura .cabo { width: 180px; }
+.abertura p { margin: 0; }
+
+/* Faixa de boas-vindas com a meta do mês */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 12px 32px; align-items: center; min-height: 152px; }
+.hero > * { position: relative; z-index: 1; }
+.hero::after { z-index: 0; }
+.hero > .cabo { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0; }
+.hero-meta { min-height: 96px; }
+.hero-meta .meta-lbl { font-size: .82rem; color: #d3e9de; }
+.hero-meta .meta-num { font-size: 2.3rem; font-weight: 800; line-height: 1.15; color: var(--lime); font-variant-numeric: tabular-nums; }
+.hero-meta .progress { background: #ffffff2e; margin: 4px 0 6px; }
+.hero-meta .progress > div { background: var(--lime); border-radius: 99px; }
+@media (max-width: 900px) { .hero { grid-template-columns: 1fr; } .hero-meta:empty { display: none; } }
+
+/* Carregamento */
+.esqueleto { display: grid; gap: 16px; }
+.esq-bloco { position: relative; overflow: hidden; border-radius: var(--radius); background: #e6ede8; }
+
+/* Informe e estoque */
+.informe { display: flex; flex-direction: column; }
+.informe > .row:not(:first-child) { margin-top: auto !important; padding-top: 10px; }
+.informe > p { margin-bottom: 0; }
+.mini-pe { margin-top: 6px; flex-wrap: nowrap; }
+.mini-pe p { margin: 0; }
+.mini-pe .btn { padding: 2px 8px; }
+.timerbar > div { width: 100%; transform: scaleX(0); transform-origin: left; }
+.ticker.estatico { overflow-y: auto; }
+.ticker.estatico .ticker-inner { position: static; }
+.ticker.estatico .item { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.ticker.girando .ticker-inner { will-change: transform; }
+
+/* ---------- Movimento: só para quem não pediu para reduzir ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .nav a, .tabs button, .input, .avatar, .dots button, .topbar { transition: background-color var(--mv-rapido), border-color var(--mv-rapido), color var(--mv-rapido), box-shadow var(--mv-rapido), transform var(--mv-rapido) var(--mv-curva); }
+  .btn:active:not(:disabled), .avatar:active { transform: scale(.97); }
+  .avatar:hover { transform: scale(1.06); }
+
+  .nav-marca { transition: transform 320ms var(--mv-curva), height 320ms var(--mv-curva); }
+  .nav a svg { transition: transform var(--mv-medio) var(--mv-curva); }
+  .nav a:not(.active):hover svg { transform: translateX(3px); }
+
+  .tile { transition: transform var(--mv-medio) var(--mv-curva), box-shadow var(--mv-medio); }
+  .tile:hover { transform: translateY(-4px); }
+  .tile:active { transform: translateY(-1px); transition-duration: 80ms; }
+  .tile::before, .tile .ic, .tile .ic svg, .seta { transition: transform var(--mv-medio) var(--mv-curva), background-color var(--mv-medio); }
+  .tile:hover .ic svg { transform: scale(1.1); }
+  .tile:hover .seta, .tile:focus-visible .seta { transform: translateX(5px); }
+
+  .tbl tr.clickable td { transition: background-color var(--mv-rapido), box-shadow var(--mv-rapido); }
+  .dropzone { transition: border-color var(--mv-rapido), background var(--mv-rapido), transform var(--mv-medio) var(--mv-curva); }
+  .dropzone.sobre { transform: scale(1.01); }
+  .dropzone .dz-icone svg { transition: transform var(--mv-medio) var(--mv-curva); }
+  .dropzone:hover .dz-icone svg, .dropzone.sobre .dz-icone svg { transform: translateY(-4px); }
+
+  .hero > .cabo { animation: cabo-chegar 1s var(--mv-curva) 150ms backwards; }
+  .abertura .cabo::before, .login-card.ocupado > .cabo::before { animation: cabo-correr .7s linear infinite; }
+
+  .esqueleto { animation: aparecer 200ms 150ms backwards; } /* carga rápida não chega a piscar */
+  .esq-bloco::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #ffffffa6, transparent); animation: brilho 1.3s linear infinite; }
+}
+@keyframes cabo-chegar { from { transform: translateX(-100%); } }
+@keyframes cabo-correr { to { transform: translateX(13.856px); } } /* um passo exato do trançado */
+@keyframes aparecer { from { opacity: 0; } }
+@keyframes brilho { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* ---------- Alternativa estática ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .tile:hover, .mat-card:hover { transform: none; }
+  .timerbar { visibility: hidden; }
+}
+@media print { .hero > .cabo, .esqueleto { display: none; } .kpi { container-type: normal; } .kpi .val { font-size: 1.2rem; } }

@@ -12,7 +12,7 @@
 import { CONFIG } from '../config.js';
 import { db } from '../db.js';
 import { resolverNome } from '../comum.js';
-import { esc, brl, pct, num, nomeMes, modal, opcoes } from '../util.js';
+import { esc, brl, brlCurto, pct, num, nomeMes, modal, opcoes } from '../util.js';
 import { ICONES } from '../catalogo.js';
 
 const triValido = (ref) => String(ref || '') >= (CONFIG.TRIMESTRE_INICIO || '0000-00');
@@ -36,7 +36,7 @@ export function ultimaSemana(linhas, vendedor, referencia) {
 
 /** Painel do Ritmo Comercial (início e Análise Mensal). */
 export async function painelRitmo(el, ctx, { compacto = false } = {}) {
-  if (ctx.aprendiz) { el.innerHTML = ''; return; } // aprendizes não veem valores
+  if (ctx.aprendiz) { el.innerHTML = ''; return []; } // aprendizes não veem valores
   const todas = await linhasRitmo();
   const refs = [...new Set(todas.map((l) => l.referencia))].sort().reverse();
   let ref = refs[0] || '';
@@ -63,6 +63,21 @@ export async function painelRitmo(el, ctx, { compacto = false } = {}) {
       ${ctx.responsavelDados ? `<a class="btn sm" id="rimp" href="#/dados">${ICONES.upload} Atualização de Dados</a>` : ''}</div></div><div id="rt"></div></div>`;
   el.querySelector('#rref').onchange = (e) => { ref = e.target.value; desenhar(); };
   desenhar();
+  return todas;
+}
+
+/** Meta do mês na faixa de boas-vindas: a mesma linha do Ritmo que o perfil já vê no fim da página
+ *  (consolidado do setor para quem tem essa visão; a própria meta para os demais). */
+export function metaNoTopo(el, ctx, linhas = []) {
+  if (!el || ctx.aprendiz || !linhas.length) return;
+  const ref = linhas.map((l) => l.referencia).sort().pop();
+  const x = ultimaSemana(linhas, CONFIG.CONSOLIDADO_SETOR, ref) || ultimaSemana(linhas, ctx.perfil.nome, ref);
+  if (!x || !(x.metaMensal > 0)) return;
+  const p = (x.acumMes / x.metaMensal) * 100;
+  el.innerHTML = `<div class="meta-lbl">Meta de ${nomeMes(ref)}${x.vendedor === CONFIG.CONSOLIDADO_SETOR ? ' · consolidado do setor' : ''}</div>
+    <div class="meta-num">${pct(p, 1)}</div>
+    <div class="progress" aria-label="Meta do mês"><div style="width:${Math.max(0, Math.min(100, p))}%"></div></div>
+    <div class="meta-lbl">${brlCurto(x.acumMes)} de ${brlCurto(x.metaMensal)}</div>`;
 }
 
 function detalhe(x) {

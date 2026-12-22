@@ -7,6 +7,7 @@ import { db, iniciarBackend } from './db.js';
 import { AREAS, ICONES, PAPEIS, areaPorId } from './catalogo.js';
 import { esc, $, toast, erro, modal, limparTimers } from './util.js';
 import * as R from './regras.js';
+import { animar, abrirEntrada, cabo, esqueleto, marcarMenu, observarConteudo } from './movimento.js';
 
 const app = document.getElementById('app');
 const LOGO = 'assets/img/acro-logo.png';
@@ -88,12 +89,12 @@ function telaLogin(msg = '') {
   const demo = db.demo;
   const usuarios = demo ? db.usuariosDemo() : [];
   app.innerHTML = `${faixaDemo()}
-  <div class="login-wrap"><div class="login-card">
+  <div class="login-wrap"><div class="login-card">${cabo()}
     ${logoHTML()}
     <div class="eyebrow">Acesso exclusivo</div>
     <h1 style="margin-top:6px">${esc(CONFIG.NOME_PORTAL)}</h1>
     <p class="muted small">Entre com seu e-mail corporativo e utilize seu código individual como senha.</p>
-    ${msg ? `<div class="alert danger">${esc(msg)}</div>` : ''}
+    ${msg ? `<div class="alert danger" role="alert">${esc(msg)}</div>` : ''}
     <form id="form-login">
       ${demo ? `<label class="field"><span>Entrar como (demonstração)</span>
         <select class="input" id="demo-user">${usuarios.map((u) => `<option value="${esc(u.email)}">${esc(u.nome)} · ${esc(PAPEIS[u.papel])}</option>`).join('')}</select></label>` : ''}
@@ -105,6 +106,8 @@ function telaLogin(msg = '') {
     </form>
     <p class="login-note">🔒 Acesso individual e protegido. Logins e áreas consultadas são registrados para acompanhamento do uso e melhoria da plataforma.</p>
   </div></div>`;
+  if (msg) animar($('.login-card .alert'), [{ translate: '-6px 0' }, { translate: '4px 0' }, { translate: '0 0' }], { duration: 240 });
+  else animar($('.login-card'), [{ opacity: 0, translate: '0 18px' }, { opacity: 1, translate: '0 0' }], { duration: 420 });
   const f = $('#form-login');
   if (demo) {
     const sel = $('#demo-user');
@@ -114,7 +117,7 @@ function telaLogin(msg = '') {
   $('#ver-senha').onclick = () => { f.senha.type = f.senha.type === 'password' ? 'text' : 'password'; };
   f.onsubmit = async (ev) => {
     ev.preventDefault();
-    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Entrando…';
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Entrando…'; $('.login-card').classList.add('ocupado');
     try { ctx.perfil = await db.entrar(f.email.value, f.senha.value); localStorage.setItem(CHAVE_LOGIN, String(Date.now())); await entrarNoPortal(); }
     catch (e) { telaLogin(e.message); }
   };
@@ -126,12 +129,12 @@ function telaLogin(msg = '') {
  *  código direto no portal. O banco só aceita enquanto não houver administrador. */
 function telaPrimeiroAcesso(msg = '') {
   app.innerHTML = `
-  <div class="login-wrap"><div class="login-card">
+  <div class="login-wrap"><div class="login-card">${cabo()}
     ${logoHTML()}
     <div class="eyebrow">Primeiro acesso</div>
     <h1 style="margin-top:6px">Configurar o administrador</h1>
     <p class="muted small">O portal ainda não tem administrador. Talles Silva ou Thiago Abreu: informe seu e-mail corporativo e escolha seu código de acesso (pode ser o mesmo do portal antigo). Depois disso, os demais colaboradores são cadastrados em Administração → Usuários.</p>
-    ${msg ? `<div class="alert danger">${esc(msg)}</div>` : ''}
+    ${msg ? `<div class="alert danger" role="alert">${esc(msg)}</div>` : ''}
     <form id="form-primeiro">
       <label class="field"><span>E-mail corporativo</span><input class="input" name="email" type="email" autocomplete="username" placeholder="nome.sobrenome@acrocabo.com.br" required></label>
       <label class="field"><span>Código de acesso (mínimo 4 caracteres)</span><input class="input" name="codigo" type="password" minlength="4" autocomplete="new-password" required></label>
@@ -144,7 +147,7 @@ function telaPrimeiroAcesso(msg = '') {
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     if (f.codigo.value !== f.codigo2.value) return telaPrimeiroAcesso('Os dois códigos digitados não são iguais.');
-    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Criando acesso…';
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Criando acesso…'; $('.login-card').classList.add('ocupado');
     try {
       ctx.perfil = await db.primeiroAdmin(f.email.value.trim().toLowerCase(), f.codigo.value);
       localStorage.setItem(CHAVE_LOGIN, String(Date.now()));
@@ -188,6 +191,8 @@ async function entrarNoPortal() {
   $('#abrir-menu').onclick = () => $('#sidebar').classList.toggle('open');
   $('#sidebar').addEventListener('click', (e) => { if (e.target.closest('a')) $('#sidebar').classList.remove('open'); });
   $('#menu-usuario').onclick = minhaConta;
+  observarConteudo($('#conteudo'));
+  window.onscroll = () => $('.topbar')?.classList.toggle('rolou', scrollY > 8);
   window.onhashchange = rotear;
   rotear();
 }
@@ -197,11 +202,13 @@ async function rotear() {
   const id = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'inicio';
   const el = $('#conteudo');
   document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.rota === id));
+  marcarMenu($('.nav'));
   if (id !== 'inicio' && (!ROTAS[id] || !ctx.pode(id))) {
     el.innerHTML = `<div class="card"><h2>Área indisponível</h2><p class="muted">Seu perfil não tem acesso a esta área. Se precisar dela, fale com o administrador do portal.</p><a class="btn" href="#/inicio">Voltar ao início</a></div>`;
     return;
   }
-  el.innerHTML = '<p class="muted">Carregando…</p>';
+  el.innerHTML = esqueleto();
+  abrirEntrada(id);
   document.title = `${id === 'inicio' ? 'Início' : areaPorId(id)?.titulo} · ${CONFIG.NOME_PORTAL}`;
   try {
     // Limpa temporizadores da área anterior (carrosséis, giros).
@@ -226,12 +233,13 @@ async function inicio(el) {
   const areas = AREAS.filter((a) => ctx.pode(a.id) && a.id !== 'admin');
   el.innerHTML = `
     <div class="grid home-top" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin-bottom:18px">
-      <div id="home-informe"></div><div id="home-estoque"></div>
+      <div id="home-informe">${ctx.pode('informe') ? esqueleto([402]) : ''}</div><div id="home-estoque">${ctx.pode('estoque') ? esqueleto([402]) : ''}</div>
     </div>
     <section class="hero">
-      <div class="eyebrow" style="color:var(--lime)">Ecossistema Comercial</div>
+      <div><div class="eyebrow" style="color:var(--lime)">Ecossistema Comercial</div>
       <h1>Olá, ${esc(primeiro)}. Seu espaço comercial.</h1>
-      <p>Acessos, resultados e informações da equipe em um só lugar.</p>
+      <p>Acessos, resultados e informações da equipe em um só lugar.</p></div>
+      <div class="hero-meta" id="hero-meta"></div>${cabo()}
     </section>
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <div><div class="eyebrow">Navegação do portal</div><h2>Acessos rápidos</h2><p class="muted small" style="margin:0">Consulte dados, registre atividades ou acompanhe o mercado.</p></div>
@@ -240,10 +248,10 @@ async function inicio(el) {
     <div class="tiles">
       ${areas.map((a) => `<a class="tile" href="#/${a.id}">
         <div class="ic">${ICONES[a.id] || ''}</div><strong>${esc(a.titulo)}</strong><span>${esc(a.descricao)}</span>
-        <span class="go">Acessar área →</span></a>`).join('')}
+        <span class="go">Acessar área <i class="seta">→</i></span></a>`).join('')}
       ${ctx.pode('visitas') ? `<a class="tile" id="tile-forms" target="_blank" rel="noopener" href="#">
         <div class="ic">${ICONES.externo}</div><strong>Formulário de visitas</strong><span>Abre o Google Forms. O portal registra a abertura, não a confirmação do envio.</span>
-        <span class="go">Abrir formulário →</span></a>` : ''}
+        <span class="go">Abrir formulário <i class="seta">→</i></span></a>` : ''}
     </div>
     <div id="home-ritmo" style="margin-top:22px"></div>
     <footer class="row small muted" style="justify-content:space-between;margin-top:24px"><span>Ecossistema ACRO RJ - Comercial</span><span>Portal Comercial • acesso rápido e centralizado</span></footer>`;
@@ -264,7 +272,7 @@ async function inicio(el) {
   const blocos = [
     ctx.pode('informe') && import('./modulos/informe.js').then((m) => m.carrosselInicio($('#home-informe', el), ctx)),
     ctx.pode('estoque') && import('./modulos/estoque.js').then((m) => m.giroInicio($('#home-estoque', el), ctx)),
-    ctx.pode('analise') && import('./modulos/ritmo.js').then((m) => m.painelRitmo($('#home-ritmo', el), ctx, { compacto: true })),
+    ctx.pode('analise') && import('./modulos/ritmo.js').then((m) => m.painelRitmo($('#home-ritmo', el), ctx, { compacto: true }).then((linhas) => m.metaNoTopo($('#hero-meta', el), ctx, linhas))),
   ].filter(Boolean);
   (await Promise.allSettled(blocos)).forEach((r) => r.status === 'rejected' && console.error(r.reason));
 }

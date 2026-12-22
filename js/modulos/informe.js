@@ -11,6 +11,7 @@ import { db } from '../db.js';
 import { cabecalho } from '../comum.js';
 import { esc, modal, lerForm, toast, erro, confirmar, dataBR, hojeISO, aoSair, limparTimers, uid, abrirArquivo } from '../util.js';
 import { ICONES } from '../catalogo.js';
+import { animar, reduzido } from '../movimento.js';
 
 const LIB_INFORME = '../../assets/vendor/acro-informe.min.js'; // leitor de PDF (pdf-lib, MIT)
 
@@ -24,12 +25,14 @@ async function carregar() {
 
 /** Monta o carrossel (giro de N segundos, pausa, anterior/próxima). */
 function carrossel(box, atuais, { compacto = false, pdf = null } = {}) {
-  let i = 0, pausado = false, timer = null, inicioGiro = 0;
+  let i = 0, pausado = reduzido(), timer = null, inicioGiro = 0;
   const ms = CONFIG.GIRO_INFORME_SEGUNDOS * 1000;
-  const desenhar = () => {
+  let altura = 0; // altura da maior notícia: a página não pula a cada giro
+  const desenhar = (sentido = 0) => {
     if (!atuais.length) { box.innerHTML = '<div class="card empty">Nenhuma notícia publicada ainda.</div>'; return; }
     const n = atuais[i].dados;
-    box.innerHTML = `<article class="informe ${compacto ? 'compacto' : ''}" aria-roledescription="carrossel" aria-label="Notícias que movimentam o setor">
+    const foco = box.contains(document.activeElement) ? ['data-ant', 'data-prox', 'data-pausa'].find((a) => document.activeElement.hasAttribute(a)) : null;
+    box.innerHTML = `<article class="informe ${compacto ? 'compacto' : ''}" style="min-height:${altura}px" aria-roledescription="carrossel" aria-label="Notícias que movimentam o setor">
       <div class="row"><span class="data">INFORME ACRO · ${esc(dataBR(n.edicao))}</span><span class="spacer"></span>
         <span class="small" style="color:#cfe6da">${i + 1} / ${atuais.length}</span></div>
       <div class="eyebrow" style="color:#cfe6da;margin-top:8px">O que está acontecendo · ${esc(n.fonte || '')}</div>
@@ -53,8 +56,10 @@ function carrossel(box, atuais, { compacto = false, pdf = null } = {}) {
     box.querySelectorAll('[data-ir]').forEach((b) => (b.onclick = () => ir(Number(b.dataset.ir))));
     box.querySelector('[data-pdf]')?.addEventListener('click', () => abrirArquivo(db.urlArquivo('informe', pdf.dados.caminho)).catch((e) => erro(e)));
     const tb = box.querySelector('.tb');
-    tb.style.transition = 'none'; tb.style.width = '0';
-    if (!pausado && atuais.length > 1) requestAnimationFrame(() => { tb.style.transition = `width ${Math.max(0, ms - (Date.now() - inicioGiro))}ms linear`; tb.style.width = '100%'; });
+    if (!pausado && atuais.length > 1) animar(tb, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, easing: 'linear', delay: inicioGiro - Date.now() });
+    if (foco) box.querySelector(`[${foco}]`)?.focus({ preventScroll: true }); // quem usa teclado não perde o lugar
+    if (sentido) box.querySelectorAll('.informe > .eyebrow, .informe > h2, .informe > p, .informe > .bloco').forEach((x, k) =>
+      animar(x, [{ opacity: 0, translate: `${sentido * 22}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 320, delay: k * 45, fill: 'backwards' }));
   };
   const agendar = () => {
     clearTimeout(timer);
@@ -62,9 +67,20 @@ function carrossel(box, atuais, { compacto = false, pdf = null } = {}) {
     inicioGiro = Date.now();
     timer = setTimeout(() => ir(i + 1), ms);
   };
-  const ir = (k) => { i = (k + atuais.length) % atuais.length; agendar(); desenhar(); };
+  const ir = (k) => { const s = k < i ? -1 : 1; i = (k + atuais.length) % atuais.length; agendar(); desenhar(s); };
+  const medir = () => {
+    if (!box.isConnected || !atuais.length) return;
+    const atual = i; altura = 0; let maior = 0;
+    for (i = 0; i < atuais.length; i++) { desenhar(); maior = Math.max(maior, box.firstElementChild.offsetHeight); }
+    i = atual; altura = maior; desenhar();
+  };
+  let espera, largura = innerWidth;
+  const aoMedir = () => { if (innerWidth === largura) return; largura = innerWidth; clearTimeout(espera); espera = setTimeout(medir, 200); };
+  addEventListener('resize', aoMedir);
+  aoSair(() => { clearTimeout(espera); removeEventListener('resize', aoMedir); });
   aoSair(() => clearTimeout(timer));
-  agendar(); desenhar();
+  agendar(); medir();
+  if (!atuais.length) desenhar();
 }
 
 /** Carrossel compacto exibido no início do portal. */
