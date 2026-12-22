@@ -45,7 +45,22 @@ const INFO = 'INFORMAÇÕES';
 // Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
 const SN = ['SIM', 'NÃO'];
 const OLHAL = ['MÍNIMO - 3 PASSOS', 'REDUZIDO - 5 PASSOS', 'NORMAL - 7 PASSOS', 'PONTA LIVRE', 'OUTROS'];
+const DIAM_POL = ['1/16', '5/64', '3/32', '1/8', '5/32', '3/16', '7/32', '1/4', '5/16', '3/8', '7/16', '1/2', '9/16', '5/8', '3/4', '7/8', '1', '1.1/8', '1.1/4'];
 const CAMPOS_PROPRIOS = {
+  'CABO DE AÇO': {
+    labels: ['MATERIAL', 'ACABAMENTO', 'DIÂMETRO', 'CONSTRUÇÃO', 'TIPO DE ALMA', 'COMPRIMENTO (M)', 'TIPO E SENTIDO DE TORÇÃO', 'RESISTÊNCIA DOS ARAMES', 'CARGA DE RUPTURA MÍNIMA (T)'],
+    obrig: ['MATERIAL', 'ACABAMENTO', 'DIÂMETRO', 'CONSTRUÇÃO', 'TIPO DE ALMA', 'COMPRIMENTO (M)', 'TIPO E SENTIDO DE TORÇÃO', 'RESISTÊNCIA DOS ARAMES', 'CARGA DE RUPTURA MÍNIMA (T)'],
+    mm: ['DIÂMETRO'],
+    ops: {
+      MATERIAL: ['AÇO', 'AÇO INOX AISI 304', 'AÇO INOX AISI 316', 'AÇO INOX AISI 316L'],
+      ACABAMENTO: ['POLIDO', 'GALVANIZADO ELETROLÍTICO', 'GALVANIZADO A FOGO'],
+      DIÂMETRO: DIAM_POL,
+      CONSTRUÇÃO: ['6X7', '6X19', '6X25', '6X36', '6X37', '6X41', '6X47', '6X49', '6X52', '6X63', '8X19', '8X26', '8X31', '8X36', '19X7', '27X7', '35X7', '40X7', 'OUTROS'],
+      'TIPO DE ALMA': ['ALMA DE FIBRA - AF', 'ALMA DE AÇO - AA', 'ALMA DE AÇO CABO INDEPENDENTE - AACI', 'ALMA PLASTIFICADA - PI'],
+      'TIPO E SENTIDO DE TORÇÃO': ['REGULAR À DIREITA - sZ', 'REGULAR À ESQUERDA - zS', 'LANG À DIREITA - zZ', 'LANG À ESQUERDA - sS', 'NÃO ROTATIVO'],
+      'RESISTÊNCIA DOS ARAMES': ['PS - 1570 N/mm²', 'IPS - 1770 N/mm²', 'EIPS - 1960 N/mm²', 'EEIPS - 2160 N/mm²'],
+    },
+  },
   'LAÇOS / LINGAS DE CABO DE AÇO': {
     labels: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
     obrig: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
@@ -84,7 +99,7 @@ const valorCampo = (m, v, r) => {
   return CAMPOS_PROPRIOS[m]?.mm?.includes(r) ? [base, mm && `${mm} mm`].filter(Boolean).join(' / ') : base;
 };
 const exigeConf = (m) => P.requiresCableConformity(m) || Boolean(CAMPOS_PROPRIOS[m]?.conf);
-const rotulosMaterial = (m) => P.TECHNICAL_MATERIAL_FIELD_LABELS[m] || CAMPOS_PROPRIOS[m]?.labels || [INFO];
+const rotulosMaterial = (m) => CAMPOS_PROPRIOS[m]?.labels || P.TECHNICAL_MATERIAL_FIELD_LABELS[m] || [INFO];
 
 // Estado da ficha (mantido enquanto o portal estiver aberto).
 let form = null, itens = [], anexos = { items: [], standards: [] }, P = null;
@@ -130,7 +145,7 @@ export async function render(el, ctx) {
   const box = el.querySelector('#itens');
   const camposMaterial = (it, grupo) => `<div class="form-grid">${rotulosMaterial(it.material).map((rot) => {
     const val = it[grupo]?.[rot] ?? '';
-    const ops = P.TECHNICAL_MATERIAL_SELECT_OPTIONS[it.material]?.[rot] || CAMPOS_PROPRIOS[it.material]?.ops[rot];
+    const ops = CAMPOS_PROPRIOS[it.material]?.ops[rot] || P.TECHNICAL_MATERIAL_SELECT_OPTIONS[it.material]?.[rot];
     const marca = CAMPOS_PROPRIOS[it.material]?.obrig.includes(rot) ? ' *' : '';
     const data = `data-v="${grupo}|${esc(rot)}"`;
     if (rot === INFO) return `<label class="field full"><span>${esc(rot)}</span><textarea class="input" ${data} maxlength="8000" placeholder="Descreva as informações necessárias para este material.">${esc(val)}</textarea></label>`;
