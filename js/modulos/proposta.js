@@ -50,6 +50,7 @@ const CAMPOS_PROPRIOS = {
     labels: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
     obrig: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
     mm: ['DIÂMETRO DO CABO'],
+    conf: true,
     ops: {
       'DIÂMETRO DO CABO': ['1/16', '5/64', '3/32', '1/8', '5/32', '3/16', '7/32', '1/4', '5/16', '3/8', '7/16', '1/2', '9/16', '5/8', '3/4', '7/8', '1', '1.1/8', '1.1/4'],
       TIPO: ['A', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'TIRFOR', 'GROMMET COMUM', 'GROMMET ALEMÃO', 'SEGURANÇA'],
@@ -82,6 +83,7 @@ const valorCampo = (m, v, r) => {
   const base = String(v[r] || '').trim(), mm = String(v[`${r} (MM)`] || '').trim();
   return CAMPOS_PROPRIOS[m]?.mm?.includes(r) ? [base, mm && `${mm} mm`].filter(Boolean).join(' / ') : base;
 };
+const exigeConf = (m) => P.requiresCableConformity(m) || Boolean(CAMPOS_PROPRIOS[m]?.conf);
 const rotulosMaterial = (m) => P.TECHNICAL_MATERIAL_FIELD_LABELS[m] || CAMPOS_PROPRIOS[m]?.labels || [INFO];
 
 // Estado da ficha (mantido enquanto o portal estiver aberto).
@@ -142,9 +144,9 @@ export async function render(el, ctx) {
       <div class="row item-cab"><span class="mat-icone" aria-hidden="true">${c.icone}</span><div><strong>${esc(c.titulo)}</strong><div class="small muted">Material ${i + 1}</div></div><span class="spacer"></span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remover material ${i + 1}">Remover</button></div>
       <div class="form-grid">
         ${c.id === 'acessorios' ? `<label class="field"><span>TIPO DE ACESSÓRIO *</span><select class="input" data-k="material"><option value="">Selecione</option>${ACESSORIOS.map(([v, r]) => `<option ${v === it.material ? 'selected' : ''} value="${esc(v)}">${esc(r)}</option>`).join('')}</select></label>` : ''}
-        ${P.requiresCableConformity(it.material) ? `<label class="field"><span>CONFORMIDADE *</span><select class="input" data-k="conformity">${['', 'CONFORME', 'NÃO CONFORME'].map((c) => `<option ${c === it.conformity ? 'selected' : ''} value="${c}">${c || 'Selecione'}</option>`).join('')}</select></label>` : ''}
+        ${exigeConf(it.material) ? `<label class="field"><span>CONFORMIDADE *</span><select class="input" data-k="conformity">${['', 'CONFORME', 'NÃO CONFORME'].map((c) => `<option ${c === it.conformity ? 'selected' : ''} value="${c}">${c || 'Selecione'}</option>`).join('')}</select></label>` : ''}
       </div>
-      ${it.material ? (P.requiresCableConformity(it.material) && it.conformity === 'NÃO CONFORME'
+      ${it.material ? (exigeConf(it.material) && it.conformity === 'NÃO CONFORME'
         ? `<div class="grid grid-2"><div><h4>CLIENTE</h4>${camposMaterial(it, 'clientValues')}</div><div><h4>ACRO CABOS</h4>${camposMaterial(it, 'acroValues')}</div></div>`
         : camposMaterial(it, 'values')) : ''}
     </div>`; }).join('') || '<p class="small muted">Nenhum material adicionado.</p>';
@@ -198,9 +200,10 @@ export async function render(el, ctx) {
     const falta = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => obrig.has(f.key) && !String(form[f.key] || '').trim());
     if (falta.length) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios do tópico 01: ${falta.map((f) => esc(f.label)).join(', ')}.</div>`; return; }
     if (itens.some((it) => !it.material)) { msg.innerHTML = '<div class="alert danger">Selecione o tipo de cada acessório adicionado ou remova o item que ficou vazio.</div>'; return; }
-    const pend = itens.find((it) => CAMPOS_PROPRIOS[it.material]?.obrig.some((r) => !valorCampo(it.material, it.values, r)));
-    if (pend) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios (*) de ${esc(CARTOES.find((x) => x.id === pend.categoria).titulo)}.</div>`; return; }
-    if (itens.some((it) => P.requiresCableConformity(it.material) && !it.conformity)) { msg.innerHTML = '<div class="alert danger">Selecione CONFORME ou NÃO CONFORME para cada cabo de aço ou laço adicionado.</div>'; return; }
+    if (itens.some((it) => exigeConf(it.material) && !it.conformity)) { msg.innerHTML = '<div class="alert danger">Selecione CONFORME ou NÃO CONFORME para cada cabo de aço ou laço adicionado.</div>'; return; }
+    const grupos = (it) => (exigeConf(it.material) && it.conformity === 'NÃO CONFORME' ? [it.clientValues, it.acroValues] : [it.values]);
+    const pend = itens.find((it) => CAMPOS_PROPRIOS[it.material]?.obrig.some((r) => grupos(it).some((g) => !valorCampo(it.material, g, r))));
+    if (pend) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios (*) de ${esc(CARTOES.find((x) => x.id === pend.categoria).titulo)}${pend.conformity === 'NÃO CONFORME' ? ', nas colunas CLIENTE e ACRO CABOS' : ''}.</div>`; return; }
     msg.innerHTML = '';
     const proposta = P.createTechnicalProposal(formParaGerador());
     // O gerador ignora nomes de material que não conhece: o texto do tópico 02 é montado item a item.
@@ -214,7 +217,12 @@ const cartao = (c) => `<button type="button" class="mat-card" data-cartao="${c.i
 
 /** Texto de um item no documento, no mesmo formato do v168. */
 function textoItem({ material, conformity, values, clientValues, acroValues }, i) {
-  if (CAMPOS_PROPRIOS[material]) return `ITEM ${i + 1} — ${material}\n${CAMPOS_PROPRIOS[material].labels.map((r) => `${r}: ${valorCampo(material, values, r).slice(0, 500) || 'Não informado'}`).join('\n')}`;
+  if (CAMPOS_PROPRIOS[material]) {
+    const C = CAMPOS_PROPRIOS[material];
+    const bloco = (v) => C.labels.map((r) => `${r}: ${valorCampo(material, v, r).slice(0, 500) || 'Não informado'}`).join('\n');
+    if (C.conf && conformity === 'NÃO CONFORME') return `ITEM ${i + 1} — ${material} — NÃO CONFORME\nCLIENTE:\n${bloco(clientValues)}\nACRO CABOS:\n${bloco(acroValues)}`;
+    return `ITEM ${i + 1} — ${material}${C.conf && conformity ? ` — ${conformity}` : ''}\n${bloco(values)}`;
+  }
   if (!P.TECHNICAL_MATERIAL_OPTIONS.includes(material)) return `ITEM ${i + 1} — ${material}\n${INFO}: ${String(values[INFO] || '').trim().slice(0, 8000) || 'Não informado'}`;
   const um = P.createTechnicalProposal({ items: [{ material, conformity, values, clientValues, acroValues }] });
   return um.sections.flatMap((s) => s.fields).find((f) => f.key === 'items').value.replace(/^ITEM 1 /, `ITEM ${i + 1} `);
