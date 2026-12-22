@@ -32,7 +32,7 @@ const CARTOES = [
   { id: 'cabos', icone: '🧵', titulo: 'Cabos de aço', desc: 'Cabos de aço em bobina', material: 'CABO DE AÇO' },
   { id: 'cordas', icone: '🧶', titulo: 'Cordas', desc: 'Cordas sintéticas e naturais', material: 'CORDAS' },
   { id: 'cintas', icone: '🎗', titulo: 'Cintas / Protetores', desc: 'Cintas de elevação e protetores', material: 'CINTAS / PROTETORES' },
-  { id: 'lacos', icone: '➰', titulo: 'Laços / Lingas de cabos de aço', desc: 'Laços e lingas de cabo de aço', material: 'LINGA' },
+  { id: 'lacos', icone: '➰', titulo: 'Laços / Lingas de cabos de aço', desc: 'Laços e lingas de cabo de aço', material: 'LAÇOS / LINGAS DE CABO DE AÇO' },
   { id: 'lingas-corrente', icone: '⛓', titulo: 'Lingas de corrente', desc: 'Lingas de corrente', material: 'LINGAS DE CORRENTE' },
   { id: 'correntes', icone: '🔗', titulo: 'Correntes', desc: 'Correntes', material: 'CORRENTES' },
   { id: 'acessorios', icone: '🪝', titulo: 'Acessórios', desc: 'Manilhas, ganchos, sapatilhos etc.', material: '' },
@@ -44,7 +44,18 @@ const ACESSORIOS = [['MANILHA', 'MANILHA'], ['SAPATILHO', 'SAPATILHO'], ['PRESIL
 const INFO = 'INFORMAÇÕES';
 // Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
 const SN = ['SIM', 'NÃO'];
+const OLHAL = ['MÍNIMO - 3 PASSOS', 'REDUZIDO - 5 PASSOS', 'NORMAL - 7 PASSOS', 'PONTA LIVRE', 'OUTROS'];
 const CAMPOS_PROPRIOS = {
+  'LAÇOS / LINGAS DE CABO DE AÇO': {
+    labels: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
+    obrig: ['DIÂMETRO DO CABO', 'COMPRIMENTO (M)', 'TIPO', 'OLHAL SUPERIOR', 'SAPATILHO NO OLHAL SUPERIOR', 'OLHAL INFERIOR', 'SAPATILHO NO OLHAL INFERIOR', 'ANÉIS'],
+    mm: ['DIÂMETRO DO CABO'],
+    ops: {
+      'DIÂMETRO DO CABO': ['1/16', '5/64', '3/32', '1/8', '5/32', '3/16', '7/32', '1/4', '5/16', '3/8', '7/16', '1/2', '9/16', '5/8', '3/4', '7/8', '1', '1.1/8', '1.1/4'],
+      TIPO: ['A', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'TIRFOR', 'GROMMET COMUM', 'GROMMET ALEMÃO', 'SEGURANÇA'],
+      'OLHAL SUPERIOR': OLHAL, 'OLHAL INFERIOR': OLHAL, 'SAPATILHO NO OLHAL SUPERIOR': SN, 'SAPATILHO NO OLHAL INFERIOR': SN, ANÉIS: SN,
+    },
+  },
   CORRENTES: {
     labels: ['GRAU / TIPO', 'FATOR DE SEGURANÇA', 'MATERIAL', 'ACABAMENTO', 'DIÂMETRO DO ELO (MM)'],
     obrig: ['GRAU / TIPO', 'MATERIAL', 'ACABAMENTO', 'DIÂMETRO DO ELO (MM)'],
@@ -65,6 +76,11 @@ const CAMPOS_PROPRIOS = {
       'ANEL SUPERIOR': SN, ENCURTADORES: SN, GANCHOS: SN, 'ANEL INFERIOR': SN, 'OUTROS ACESSÓRIOS': SN,
     },
   },
+};
+/** Valor de um campo; nos campos com medida em mm, junta a opção da lista e o valor digitado. */
+const valorCampo = (m, v, r) => {
+  const base = String(v[r] || '').trim(), mm = String(v[`${r} (MM)`] || '').trim();
+  return CAMPOS_PROPRIOS[m]?.mm?.includes(r) ? [base, mm && `${mm} mm`].filter(Boolean).join(' / ') : base;
 };
 const rotulosMaterial = (m) => P.TECHNICAL_MATERIAL_FIELD_LABELS[m] || CAMPOS_PROPRIOS[m]?.labels || [INFO];
 
@@ -116,6 +132,8 @@ export async function render(el, ctx) {
     const marca = CAMPOS_PROPRIOS[it.material]?.obrig.includes(rot) ? ' *' : '';
     const data = `data-v="${grupo}|${esc(rot)}"`;
     if (rot === INFO) return `<label class="field full"><span>${esc(rot)}</span><textarea class="input" ${data} maxlength="8000" placeholder="Descreva as informações necessárias para este material.">${esc(val)}</textarea></label>`;
+    if (CAMPOS_PROPRIOS[it.material]?.mm?.includes(rot)) return `<label class="field"><span>${esc(rot)}${marca}</span><div class="row" style="flex-wrap:nowrap"><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+      <input class="input" style="max-width:110px" data-v="${grupo}|${esc(rot)} (MM)" inputmode="decimal" maxlength="20" placeholder="mm" value="${esc(it[grupo]?.[`${rot} (MM)`] ?? '')}"></div><span class="hint">ou digite em mm.</span></label>`;
     if (ops) return `<label class="field"><span>${esc(rot)}${marca}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
     return `<label class="field"><span>${esc(rot)}${marca}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
   }).join('')}</div>`;
@@ -180,7 +198,7 @@ export async function render(el, ctx) {
     const falta = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => obrig.has(f.key) && !String(form[f.key] || '').trim());
     if (falta.length) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios do tópico 01: ${falta.map((f) => esc(f.label)).join(', ')}.</div>`; return; }
     if (itens.some((it) => !it.material)) { msg.innerHTML = '<div class="alert danger">Selecione o tipo de cada acessório adicionado ou remova o item que ficou vazio.</div>'; return; }
-    const pend = itens.find((it) => CAMPOS_PROPRIOS[it.material]?.obrig.some((r) => !String(it.values[r] || '').trim()));
+    const pend = itens.find((it) => CAMPOS_PROPRIOS[it.material]?.obrig.some((r) => !valorCampo(it.material, it.values, r)));
     if (pend) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios (*) de ${esc(CARTOES.find((x) => x.id === pend.categoria).titulo)}.</div>`; return; }
     if (itens.some((it) => P.requiresCableConformity(it.material) && !it.conformity)) { msg.innerHTML = '<div class="alert danger">Selecione CONFORME ou NÃO CONFORME para cada cabo de aço ou laço adicionado.</div>'; return; }
     msg.innerHTML = '';
@@ -196,7 +214,7 @@ const cartao = (c) => `<button type="button" class="mat-card" data-cartao="${c.i
 
 /** Texto de um item no documento, no mesmo formato do v168. */
 function textoItem({ material, conformity, values, clientValues, acroValues }, i) {
-  if (CAMPOS_PROPRIOS[material]) return `ITEM ${i + 1} — ${material}\n${CAMPOS_PROPRIOS[material].labels.map((r) => `${r}: ${String(values[r] || '').trim().slice(0, 500) || 'Não informado'}`).join('\n')}`;
+  if (CAMPOS_PROPRIOS[material]) return `ITEM ${i + 1} — ${material}\n${CAMPOS_PROPRIOS[material].labels.map((r) => `${r}: ${valorCampo(material, values, r).slice(0, 500) || 'Não informado'}`).join('\n')}`;
   if (!P.TECHNICAL_MATERIAL_OPTIONS.includes(material)) return `ITEM ${i + 1} — ${material}\n${INFO}: ${String(values[INFO] || '').trim().slice(0, 8000) || 'Não informado'}`;
   const um = P.createTechnicalProposal({ items: [{ material, conformity, values, clientValues, acroValues }] });
   return um.sections.flatMap((s) => s.fields).find((f) => f.key === 'items').value.replace(/^ITEM 1 /, `ITEM ${i + 1} `);
