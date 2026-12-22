@@ -40,7 +40,8 @@ const CARTOES = [
   { id: 'servicos', outros: true, icone: '🛠', titulo: 'Serviços', desc: 'Reparos, laudos, ensaios, treinamentos', material: 'SERVIÇOS' },
   { id: 'analise', outros: true, icone: '🔍', titulo: 'Requisição de análise', desc: 'Substituição de item já cadastrado', material: 'REQUISIÇÃO DE ANÁLISE' },
 ];
-const ACESSORIOS = [['MANILHA', 'MANILHA'], ['SAPATILHO', 'SAPATILHO'], ['PRESILHA', 'PRESILHA'], ['ANEL DE CARGA', 'ANEL DE CARGA'], ['GANCHO', 'GANCHO'], ['SOQUETE', 'SOQUETE'], ['ACESSÓRIOS', 'OUTRO ACESSÓRIO']];
+// Tipos de acessório, na ordem da lista suspensa; cada tipo muda os campos abaixo dele.
+const ACESSORIOS = [['SAPATILHO', 'SAPATILHO'], ['GRAMPO', 'GRAMPO'], ['ESTICADOR', 'ESTICADOR'], ['MANILHA', 'MANILHA'], ['GANCHO', 'GANCHO'], ['MOSQUETÃO', 'MOSQUETÃO'], ['TENSIONADOR', 'TENSIONADOR'], ['DESTORCEDOR', 'DESTORCEDOR'], ['OLHAL', 'OLHAL'], ['SOQUETE', 'SOQUETE'], ['ANELÃO', 'ANELÃO'], ['ANEL C/ SUB ELO', 'ANEL C/ SUB ELO'], ['ACROPRESS', 'ACROPRESS'], ['TERMINAL PRENSADO', 'TERMINAL PRENSADO'], ['CATRACA', 'CATRACA'], ['ELO DE LIGAÇÃO', 'ELO DE LIGAÇÃO'], ['OUTROS', 'OUTROS']];
 const INFO = 'INFORMAÇÕES';
 // Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
 const SN = ['SIM', 'NÃO'];
@@ -80,6 +81,19 @@ const CAMPOS_PROPRIOS = {
       'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
       MATERIAL: ['AÇO', 'AÇO INOX AISI 304', 'AÇO INOX AISI 316', 'AÇO INOX AISI 316L'],
       ACABAMENTO: ['POLIDO', 'GALVANIZADO ELETROLÍTICO', 'GALVANIZADO A FOGO', 'OXIDADO PRETO', 'PINTURA EPÓXI', 'OUTROS'],
+    },
+  },
+  SAPATILHO: {
+    labels: ['MODELO', 'DIÂMETRO / DIMENSÃO', 'MATERIAL', 'ACABAMENTO', 'FATOR DE SEGURANÇA', 'CAPACIDADE OU CRM (T)', 'ORIGEM'],
+    obrig: ['MODELO', 'DIÂMETRO / DIMENSÃO', 'MATERIAL', 'ACABAMENTO', 'FATOR DE SEGURANÇA', 'CAPACIDADE OU CRM (T)', 'ORIGEM'],
+    mm: ['DIÂMETRO / DIMENSÃO'],
+    ops: {
+      MODELO: ['LEVE', 'PESADO', 'COMPACTA'],
+      'DIÂMETRO / DIMENSÃO': DIAM_POL,
+      MATERIAL: ['AÇO', 'AÇO INOX AISI 304', 'AÇO INOX AISI 316', 'AÇO INOX AISI 316L', 'ALUMÍNIO', 'COBRE', 'OUTROS'],
+      ACABAMENTO: ['POLIDO', 'GALVANIZADO ELETROLÍTICO', 'GALVANIZADO A FOGO', 'OXIDADO PRETO', 'PINTURA EPÓXI', 'OUTROS'],
+      'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
+      ORIGEM: ['NACIONAL', 'IMPORTAÇÃO DIRETA', 'IMPORTAÇÃO DE TERCEIROS'],
     },
   },
   'LINGAS DE CORRENTE': {
@@ -158,7 +172,7 @@ export async function render(el, ctx) {
     box.innerHTML = itens.map((it, i) => { const c = CARTOES.find((x) => x.id === it.categoria); return `<div class="item-row" data-i="${i}">
       <div class="row item-cab"><span class="mat-icone" aria-hidden="true">${c.icone}</span><div><strong>${esc(c.titulo)}</strong><div class="small muted">Material ${i + 1}</div></div><span class="spacer"></span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remover material ${i + 1}">Remover</button></div>
       <div class="form-grid">
-        ${c.id === 'acessorios' ? `<label class="field"><span>TIPO DE ACESSÓRIO *</span><select class="input" data-k="material"><option value="">Selecione</option>${ACESSORIOS.map(([v, r]) => `<option ${v === it.material ? 'selected' : ''} value="${esc(v)}">${esc(r)}</option>`).join('')}</select></label>` : ''}
+        ${c.id === 'acessorios' ? `<label class="field"><span>TIPO *</span><select class="input" data-k="material"><option value="">Selecione</option>${ACESSORIOS.map(([v, r]) => `<option ${v === it.material ? 'selected' : ''} value="${esc(v)}">${esc(r)}</option>`).join('')}</select></label>` : ''}
         ${exigeConf(it.material) ? `<label class="field"><span>CONFORMIDADE *</span><select class="input" data-k="conformity">${['', 'CONFORME', 'NÃO CONFORME'].map((c) => `<option ${c === it.conformity ? 'selected' : ''} value="${c}">${c || 'Selecione'}</option>`).join('')}</select></label>` : ''}
       </div>
       ${it.material ? (exigeConf(it.material) && it.conformity === 'NÃO CONFORME'
