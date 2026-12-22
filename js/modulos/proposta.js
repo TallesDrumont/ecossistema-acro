@@ -42,6 +42,20 @@ const CARTOES = [
 ];
 const ACESSORIOS = [['MANILHA', 'MANILHA'], ['SAPATILHO', 'SAPATILHO'], ['PRESILHA', 'PRESILHA'], ['ANEL DE CARGA', 'ANEL DE CARGA'], ['GANCHO', 'GANCHO'], ['SOQUETE', 'SOQUETE'], ['ACESSÓRIOS', 'OUTRO ACESSÓRIO']];
 const INFO = 'INFORMAÇÕES';
+// Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
+const CAMPOS_PROPRIOS = {
+  CORRENTES: {
+    labels: ['GRAU / TIPO', 'FATOR DE SEGURANÇA', 'MATERIAL', 'ACABAMENTO', 'DIÂMETRO DO ELO (MM)'],
+    obrig: ['GRAU / TIPO', 'MATERIAL', 'ACABAMENTO', 'DIÂMETRO DO ELO (MM)'],
+    ops: {
+      'GRAU / TIPO': ['G8', 'G10', 'G12', 'AMARRA', 'USO GERAL'],
+      'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
+      MATERIAL: ['AÇO', 'AÇO INOX AISI 304', 'AÇO INOX AISI 316', 'AÇO INOX AISI 316L'],
+      ACABAMENTO: ['POLIDO', 'GALVANIZADO ELETROLÍTICO', 'GALVANIZADO A FOGO', 'OXIDADO PRETO', 'PINTURA EPÓXI', 'OUTROS'],
+    },
+  },
+};
+const rotulosMaterial = (m) => P.TECHNICAL_MATERIAL_FIELD_LABELS[m] || CAMPOS_PROPRIOS[m]?.labels || [INFO];
 
 // Estado da ficha (mantido enquanto o portal estiver aberto).
 let form = null, itens = [], anexos = { items: [], standards: [] }, P = null;
@@ -85,13 +99,14 @@ export async function render(el, ctx) {
   const fichaEl = el.querySelector('#ficha');
   fichaEl.addEventListener('input', (e) => { if (e.target.name) form[e.target.name] = e.target.value; });
   const box = el.querySelector('#itens');
-  const camposMaterial = (it, grupo) => `<div class="form-grid">${(P.TECHNICAL_MATERIAL_FIELD_LABELS[it.material] || [INFO]).map((rot) => {
+  const camposMaterial = (it, grupo) => `<div class="form-grid">${rotulosMaterial(it.material).map((rot) => {
     const val = it[grupo]?.[rot] ?? '';
-    const ops = P.TECHNICAL_MATERIAL_SELECT_OPTIONS[it.material]?.[rot];
+    const ops = P.TECHNICAL_MATERIAL_SELECT_OPTIONS[it.material]?.[rot] || CAMPOS_PROPRIOS[it.material]?.ops[rot];
+    const marca = CAMPOS_PROPRIOS[it.material]?.obrig.includes(rot) ? ' *' : '';
     const data = `data-v="${grupo}|${esc(rot)}"`;
     if (rot === INFO) return `<label class="field full"><span>${esc(rot)}</span><textarea class="input" ${data} maxlength="8000" placeholder="Descreva as informações necessárias para este material.">${esc(val)}</textarea></label>`;
-    if (ops) return `<label class="field"><span>${esc(rot)}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
-    return `<label class="field"><span>${esc(rot)}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
+    if (ops) return `<label class="field"><span>${esc(rot)}${marca}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    return `<label class="field"><span>${esc(rot)}${marca}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
   }).join('')}</div>`;
   const desenharItens = () => {
     box.innerHTML = itens.map((it, i) => { const c = CARTOES.find((x) => x.id === it.categoria); return `<div class="item-row" data-i="${i}">
@@ -154,6 +169,8 @@ export async function render(el, ctx) {
     const falta = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => obrig.has(f.key) && !String(form[f.key] || '').trim());
     if (falta.length) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios do tópico 01: ${falta.map((f) => esc(f.label)).join(', ')}.</div>`; return; }
     if (itens.some((it) => !it.material)) { msg.innerHTML = '<div class="alert danger">Selecione o tipo de cada acessório adicionado ou remova o item que ficou vazio.</div>'; return; }
+    const pend = itens.find((it) => CAMPOS_PROPRIOS[it.material]?.obrig.some((r) => !String(it.values[r] || '').trim()));
+    if (pend) { msg.innerHTML = `<div class="alert danger">Preencha os campos obrigatórios (*) de ${esc(CARTOES.find((x) => x.id === pend.categoria).titulo)}.</div>`; return; }
     if (itens.some((it) => P.requiresCableConformity(it.material) && !it.conformity)) { msg.innerHTML = '<div class="alert danger">Selecione CONFORME ou NÃO CONFORME para cada cabo de aço ou laço adicionado.</div>'; return; }
     msg.innerHTML = '';
     const proposta = P.createTechnicalProposal(formParaGerador());
@@ -168,6 +185,7 @@ const cartao = (c) => `<button type="button" class="mat-card" data-cartao="${c.i
 
 /** Texto de um item no documento, no mesmo formato do v168. */
 function textoItem({ material, conformity, values, clientValues, acroValues }, i) {
+  if (CAMPOS_PROPRIOS[material]) return `ITEM ${i + 1} — ${material}\n${CAMPOS_PROPRIOS[material].labels.map((r) => `${r}: ${String(values[r] || '').trim().slice(0, 500) || 'Não informado'}`).join('\n')}`;
   if (!P.TECHNICAL_MATERIAL_OPTIONS.includes(material)) return `ITEM ${i + 1} — ${material}\n${INFO}: ${String(values[INFO] || '').trim().slice(0, 8000) || 'Não informado'}`;
   const um = P.createTechnicalProposal({ items: [{ material, conformity, values, clientValues, acroValues }] });
   return um.sections.flatMap((s) => s.fields).find((f) => f.key === 'items').value.replace(/^ITEM 1 /, `ITEM ${i + 1} `);
