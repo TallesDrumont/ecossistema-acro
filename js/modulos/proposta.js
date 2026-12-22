@@ -43,6 +43,7 @@ const CARTOES = [
 const ACESSORIOS = [['MANILHA', 'MANILHA'], ['SAPATILHO', 'SAPATILHO'], ['PRESILHA', 'PRESILHA'], ['ANEL DE CARGA', 'ANEL DE CARGA'], ['GANCHO', 'GANCHO'], ['SOQUETE', 'SOQUETE'], ['ACESSÓRIOS', 'OUTRO ACESSÓRIO']];
 const INFO = 'INFORMAÇÕES';
 // Cartões com campos próprios (listas suspensas e campo de texto), no lugar do campo livre.
+const SN = ['SIM', 'NÃO'];
 const CAMPOS_PROPRIOS = {
   CORRENTES: {
     labels: ['GRAU / TIPO', 'FATOR DE SEGURANÇA', 'MATERIAL', 'ACABAMENTO', 'DIÂMETRO DO ELO (MM)'],
@@ -52,6 +53,16 @@ const CAMPOS_PROPRIOS = {
       'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
       MATERIAL: ['AÇO', 'AÇO INOX AISI 304', 'AÇO INOX AISI 316', 'AÇO INOX AISI 316L'],
       ACABAMENTO: ['POLIDO', 'GALVANIZADO ELETROLÍTICO', 'GALVANIZADO A FOGO', 'OXIDADO PRETO', 'PINTURA EPÓXI', 'OUTROS'],
+    },
+  },
+  'LINGAS DE CORRENTE': {
+    labels: ['DIÂMETRO (MM)', 'GRAU', 'COMPRIMENTO (M)', 'TIPO', 'CAPACIDADE CMT / WLL (T)', 'ANEL SUPERIOR', 'ENCURTADORES', 'GANCHOS', 'ANEL INFERIOR', 'OUTROS ACESSÓRIOS'],
+    obrig: ['DIÂMETRO (MM)', 'GRAU', 'COMPRIMENTO (M)', 'TIPO', 'CAPACIDADE CMT / WLL (T)', 'ANEL SUPERIOR', 'ENCURTADORES', 'GANCHOS', 'ANEL INFERIOR', 'OUTROS ACESSÓRIOS'],
+    ops: {
+      'DIÂMETRO (MM)': ['6', '7', '8', '10', '13', '16', '18', '20', '22', '26', '32'],
+      GRAU: ['8', '10', '12'],
+      TIPO: ['1 PERNA', '2 PERNAS', '3 PERNAS', '4 PERNAS', 'SEM FIM', 'AMARRAÇÃO', 'ESPECIAL'],
+      'ANEL SUPERIOR': SN, ENCURTADORES: SN, GANCHOS: SN, 'ANEL INFERIOR': SN, 'OUTROS ACESSÓRIOS': SN,
     },
   },
 };
