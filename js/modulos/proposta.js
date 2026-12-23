@@ -244,7 +244,15 @@ const CAMPOS_PROPRIOS = {
       'Nº DE CAMADAS': ['SIMPLES', 'DUPLA', 'TRIPLA', 'QUÁDRUPLA', 'TUBULAR', 'N/A'],
       'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
       PROTEÇÃO: ['SEM PROTEÇÃO', 'COURO - CO', 'POLIÉSTER - PES', 'POLIURETANO - PU', 'CAPA DUPLA'],
-      'LOCAL DA PROTEÇÃO': ['OLHAIS', 'TOTAL - MÓVEL', 'TOTAL - FIXA', 'PARCIAL - MÓVEL', 'PARCIAL - FIXA'],
+       'LOCAL DA PROTEÇÃO': ['OLHAIS', 'TOTAL - MÓVEL', 'TOTAL - FIXA', 'PARCIAL - MÓVEL', 'PARCIAL - FIXA'],
+    },
+  },
+  'EQUIPAMENTOS DIVERSOS': {
+    labels: ['DESCRIÇÃO', 'TIPO', 'FATOR DE SEGURANÇA', 'CAPACIDADE OU CRM', 'ABERTURA OU DIMENSÃO'],
+    obrig: ['DESCRIÇÃO', 'TIPO'],
+    ops: {
+      TIPO: ['TALHA', 'PATESCA', 'MOITÃO', 'CADERNAL', 'TIRFOR', 'GUINCHO', 'BARRA DE CARGA', 'BALANCIM', 'TENAZ', 'PEGA - CLAMP', 'LEVANTADOR MAGNÉTICO', 'OUTROS'],
+      'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
     },
   },
   'LINGAS DE CORRENTE': {
