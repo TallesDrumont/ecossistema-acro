@@ -244,7 +244,7 @@ const CAMPOS_PROPRIOS = {
       'Nº DE CAMADAS': ['SIMPLES', 'DUPLA', 'TRIPLA', 'QUÁDRUPLA', 'TUBULAR', 'N/A'],
       'FATOR DE SEGURANÇA': ['2', '2.5', '3', '4', '5', '6', '7', 'N/A'],
       PROTEÇÃO: ['SEM PROTEÇÃO', 'COURO - CO', 'POLIÉSTER - PES', 'POLIURETANO - PU', 'CAPA DUPLA'],
-       'LOCAL DA PROTEÇÃO': ['OLHAIS', 'TOTAL - MÓVEL', 'TOTAL - FIXA', 'PARCIAL - MÓVEL', 'PARCIAL - FIXA'],
+      'LOCAL DA PROTEÇÃO': ['OLHAIS', 'TOTAL - MÓVEL', 'TOTAL - FIXA', 'PARCIAL - MÓVEL', 'PARCIAL - FIXA'],
     },
   },
   'EQUIPAMENTOS DIVERSOS': {
