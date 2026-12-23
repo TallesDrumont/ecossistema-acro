@@ -177,8 +177,17 @@ export function tratarFaturamento(abas, { resolver, incluir = { item: true, serv
   const fora = { item: 0, servico: 0, devolucao: 0 }, foraN = { item: 0, servico: 0, devolucao: 0 };
   const desconhecidos = new Map();
   let semData = 0, previstas = 0, canceladas = 0, semValor = 0, tipoNovo = new Set(), usadas = 0, minD = null, maxD = null, total = 0;
+  // Só o mês mais recente é atualizado (23/12/2026): a exportação pode trazer o ano inteiro, e os meses
+  // já fechados no portal não podem ser recalculados com ela.
+  let mesAtual = null, anteriores = 0;
+  for (const o of r.objs) {
+    const d = dataISO(o.emissao);
+    if (d && norm(o.previsto) === 'REAL' && !/CANCEL/.test(norm(o.status)) && (!mesAtual || d.slice(0, 7) > mesAtual)) mesAtual = d.slice(0, 7);
+  }
+  const mesesAnteriores = new Set();
   for (const o of r.objs) {
     const data = dataISO(o.emissao);
+    if (data && mesAtual && data.slice(0, 7) < mesAtual) { anteriores++; mesesAnteriores.add(data.slice(0, 7)); continue; }
     if (!data) { semData++; continue; } // linha de total da exportação
     if (norm(o.previsto) !== 'REAL') { previstas++; continue; }
     if (/CANCEL/.test(norm(o.status))) { canceladas++; continue; }
@@ -210,7 +219,10 @@ export function tratarFaturamento(abas, { resolver, incluir = { item: true, serv
   if (semValor) avisos.push(`${semValor} linhas sem valor numérico foram ignoradas.`);
   if (tipoNovo.size) avisos.push(`Tipos de linha desconhecidos foram ignorados: ${[...tipoNovo].join(', ')}.`);
   if (!usadas) erros.push('Nenhuma linha de faturamento válida para os tipos escolhidos.');
-  if (Object.keys(meses).length > 1) avisos.push(`A planilha cobre mais de um mês (${Object.keys(meses).sort().join(', ')}); cada mês é atualizado.`);
+  if (anteriores) {
+    const ms = [...mesesAnteriores].sort(), br = (x) => x.split('-').reverse().join('/');
+    avisos.push(`A planilha também traz ${ms.length > 1 ? `os meses de ${br(ms[0])} a ${br(ms.at(-1))}` : `o mês ${br(ms[0])}`} (${anteriores} linhas). Só ${br(mesAtual)} é atualizado; os meses anteriores ficam como estão no portal.`);
+  }
   return {
     erros: [...new Set(erros)], avisos, meses,
     resumo: { aba: r.nome, lidas: r.objs.length, usadas, total: arred(total), periodo: [minD, maxD], semData, fora, foraN },
@@ -346,6 +358,12 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
         const meta = metas?.porVendedor?.[vend];
         if (meta !== undefined && meta !== null) for (const l of linhas) { l.metaMensal = meta; l.metaTotal = arred(meta + (l.passivo || 0)); }
         if (linhas.length && linhas[linhas.length - 1].metaMensal === null) semMeta.push(vend);
+        if (!linhas.length) { // sem nenhuma semana para gravar: fica fora, sem interromper os demais
+          const v = dados?.total || 0;
+          if (v) avisos.push(`${vend}: tem ${v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} no Faturamento Analítico de ${referencia}, mas não está na planilha Faturamento por Vendedor; o faturamento semanal não foi incluído.`);
+          else avisos.push(`${vend}: sem faturamento em ${referencia}; nenhuma semana foi gravada.`);
+          continue;
+        }
         linhasPorVend.set(vend, linhas.sort((a, b) => a.semana - b.semana));
       }
       // Consolidado do setor = soma dos vendedores, semana a semana
@@ -359,8 +377,8 @@ export function mesclarAnalise({ fat, conv, metas, semanaisExistentes = [], mens
         c.previsibilidadeCoordenacao = antigo?.previsibilidadeCoordenacao ?? null;
         return c;
       });
-      semanal = [{ responsavel: consolidado, linhas: consLinhas }, ...[...linhasPorVend].map(([responsavel, linhas]) => ({ responsavel, linhas }))];
-      for (const g of semanal) {
+      if (consLinhas.length) semanal = [{ responsavel: consolidado, linhas: consLinhas }, ...[...linhasPorVend].map(([responsavel, linhas]) => ({ responsavel, linhas }))];
+      for (const g of semanal || []) {
         const u = g.linhas[g.linhas.length - 1];
         const antes = exSem.concat(exCons).filter((x) => x.vendedor === g.responsavel).sort((a, b) => b.semana - a.semana)[0];
         previa.push({ referencia, vendedor: g.responsavel, consolidado: g.responsavel === consolidado, semana: u.semana, semanal: u.semanal, acumMes: u.acumMes,
