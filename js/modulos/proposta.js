@@ -17,6 +17,7 @@ import { esc, norm, dataBR, hojeISO, toast, erro, modal, confirmar, baixarBlob, 
 import { ICONES } from '../catalogo.js';
 
 const LIB = '../../assets/vendor/acro-proposta.min.js';
+const LIB_3D = './item3d.js?v=20261223d'; // desenho 3D ilustrativo de cada item
 const MAX_IMG_CAMPO = 4, MAX_IMG = 5 * 1048576, MAX_IMG_TOTAL = 20 * 1048576;
 const TIPOS_IMG = ['image/jpeg', 'image/png', 'image/webp'];
 const DICAS = {
@@ -276,6 +277,37 @@ const rotulosMaterial = (m) => CAMPOS_PROPRIOS[m]?.labels || P.TECHNICAL_MATERIA
 
 // Estado da ficha (mantido enquanto o portal estiver aberto).
 let form = null, itens = [], anexos = { items: [], standards: [] }, P = null;
+let sem3DItem = false; // sem materiais adicionados, a imagem 3D vem do texto do campo ITEM
+
+// ------------------------------------------------------- imagem 3D do item
+/** Dados usados no desenho; em NÃO CONFORME vale o que a ACRO oferta. */
+const dados3D = (it) => ({ material: it.material, valores: exigeConf(it.material) && it.conformity === 'NÃO CONFORME' ? it.acroValues : it.values });
+/** Imagem de um item: { dataUrl } ou { aviso }. Nunca interrompe a proposta. */
+async function imagem3D(dados) {
+  try { return (await (await import(LIB_3D)).imagemDoItem(dados)) || { aviso: 'Este item ainda não tem desenho 3D. A proposta sai sem a imagem dele.' }; }
+  catch (e) { console.warn('Imagem 3D:', e); return { aviso: 'Não foi possível gerar a imagem 3D neste navegador. A proposta sai normalmente, sem ela.' }; }
+}
+/** Imagens 3D na ordem dos itens do documento (null = item sem imagem). */
+async function imagensDaProposta() {
+  const lista = itens.length ? itens.map((it, i) => ({ fora: it.sem3D, nome: `Item ${i + 1} - ${[it.material, dados3D(it).valores.MODELO].filter(Boolean).join(' ')}`, dados: dados3D(it) })) : [{ fora: sem3DItem, nome: 'Item', dados: { texto: form.object || '' } }];
+  const saida = [];
+  for (const [i, x] of lista.entries()) { const r = x.fora ? {} : await imagem3D(x.dados); saida.push(r.dataUrl ? { id: `3d-${i}`, name: `${x.nome} (imagem 3D ilustrativa)`, type: 'image/png', size: r.dataUrl.length, dataUrl: r.dataUrl } : null); }
+  return saida;
+}
+/** Junta as imagens 3D às anexadas. No Word o gerador reparte as imagens por igual entre os
+    itens; por isso todos recebem a mesma quantidade, completada com uma faixa branca de 1 px. */
+async function anexosDoDocumento(imgs3D, word) {
+  if (!imgs3D.some(Boolean)) return anexos;
+  if (!word) return { ...anexos, items: [...imgs3D.filter(Boolean), ...anexos.items] };
+  const n = imgs3D.length, porItem = imgs3D.map((x) => [x]);
+  anexos.items.forEach((a, c) => porItem[Math.min(n - 1, Math.floor(c * n / anexos.items.length))].push(a));
+  const k = Math.max(...porItem.map((x) => x.length)), branco = { id: 'branco', name: 'Sem imagem', type: 'image/png', size: 0, dataUrl: (await import(LIB_3D)).vazio() };
+  return { ...anexos, items: porItem.flatMap((x) => Array.from({ length: k }, (_, j) => x[j] || branco)) };
+}
+const quadro3D = (i, fora) => `<div class="row" data-3d="${i}" style="margin-top:12px;align-items:center;gap:14px;flex-wrap:wrap">
+  <div data-3d-img style="width:280px;max-width:100%;aspect-ratio:14/9;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center"><span class="small muted" style="padding:10px">Gerando imagem 3D…</span></div>
+  <div style="flex:1;min-width:200px"><label class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" data-3d-usar ${fora ? '' : 'checked'}> <strong>Incluir imagem 3D na proposta</strong></label>
+  <p class="small muted" style="margin:6px 0 0">Desenho ilustrativo, feito a partir dos campos preenchidos. No Word sai ao lado do item; no PDF, depois da lista de itens.</p></div></div>`;
 
 export async function render(el, ctx) {
   P ||= await import(LIB);
@@ -325,6 +357,27 @@ export async function render(el, ctx) {
     if (ops) return `<label class="field"><span>${esc(rot)}${marca}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
     return `<label class="field"><span>${esc(rot)}${marca}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
   }).join('')}</div>`;
+  // Prévia 3D: cada pedido leva um número, para um desenho antigo não cobrir o novo.
+  const pedidos = {}, esperas = {};
+  const desenhar3D = async (i, dados = dados3D(itens[i])) => {
+    const n = pedidos[i] = (pedidos[i] || 0) + 1, r = await imagem3D(dados);
+    const alvo = box.querySelector(`[data-3d="${i}"] [data-3d-img]`);
+    if (n !== pedidos[i] || !alvo) return;
+    alvo.nextElementSibling.hidden = !r.dataUrl;
+    alvo.innerHTML = r.dataUrl ? `<img src="${r.dataUrl}" alt="Imagem 3D ilustrativa do item" style="width:100%;display:block">` : `<span class="small muted" style="padding:10px">${esc(r.aviso)}</span>`;
+  };
+  const refazer3D = (i) => { clearTimeout(esperas[i]); esperas[i] = setTimeout(() => itens[i]?.material && desenhar3D(i), 450); };
+  const ligar3D = (c) => (c.onchange = () => { const i = Number(c.closest('[data-3d]').dataset['3d']); if (i < 0) sem3DItem = !c.checked; else itens[i].sem3D = !c.checked; });
+  /** Sem materiais adicionados: usa o texto do campo ITEM, quando ele diz de que produto se trata. */
+  const desenharItem3D = async () => {
+    const texto = form.object || ''; let achou = null;
+    try { achou = texto.trim() && (await import(LIB_3D)).escolher({ texto }); } catch (e) { console.warn('Imagem 3D:', e); }
+    const alvo = box.querySelector('#item-3d'); if (!alvo || itens.length) return;
+    if (!achou) { alvo.innerHTML = ''; return; }
+    if (!alvo.firstElementChild) { alvo.innerHTML = quadro3D(-1, sem3DItem); ligar3D(alvo.querySelector('[data-3d-usar]')); }
+    desenhar3D(-1, { texto });
+  };
+  fichaEl.querySelector('[name=object]')?.addEventListener('input', () => { if (itens.length) return; clearTimeout(esperas[-1]); esperas[-1] = setTimeout(desenharItem3D, 450); });
   const desenharItens = () => {
     box.innerHTML = itens.map((it, i) => { const c = CARTOES.find((x) => x.id === it.categoria); return `<div class="item-row" data-i="${i}">
       <div class="row item-cab"><span class="mat-icone" aria-hidden="true">${c.icone}</span><div><strong>${esc(c.titulo)}</strong><div class="small muted">Material ${i + 1}</div></div><span class="spacer"></span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remover material ${i + 1}">Remover</button></div>
@@ -335,7 +388,10 @@ export async function render(el, ctx) {
       ${it.material ? (exigeConf(it.material) && it.conformity === 'NÃO CONFORME'
         ? `<div class="grid grid-2"><div><h4>CLIENTE</h4>${camposMaterial(it, 'clientValues')}</div><div><h4>ACRO CABOS</h4>${camposMaterial(it, 'acroValues')}</div></div>`
         : camposMaterial(it, 'values')) : ''}
-    </div>`; }).join('') || '<p class="small muted">Nenhum material adicionado.</p>';
+      ${it.material ? quadro3D(i, it.sem3D) : ''}
+    </div>`; }).join('') || `<p class="small muted">Nenhum material adicionado.</p><div id="item-3d"></div>`;
+    if (itens.length) itens.forEach((it, i) => it.material && desenhar3D(i)); else desenharItem3D();
+    box.querySelectorAll('[data-3d-usar]').forEach(ligar3D);
     box.querySelectorAll('[data-k]').forEach((inp) => (inp.onchange = (e) => {
       const i = Number(e.target.closest('[data-i]').dataset.i);
       itens[i][e.target.dataset.k] = e.target.value;
@@ -346,6 +402,7 @@ export async function render(el, ctx) {
       const i = Number(e.target.closest('[data-i]').dataset.i);
       const [grupo, rotulo] = e.target.dataset.v.split('|');
       itens[i][grupo] = { ...itens[i][grupo], [rotulo]: e.target.value };
+      refazer3D(i);
     }));
     box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { itens.splice(Number(b.dataset.rm), 1); desenharItens(); }));
   };
@@ -377,10 +434,10 @@ export async function render(el, ctx) {
     novo.querySelector('select, input, textarea')?.focus({ preventScroll: true });
   }));
   el.querySelector('#bib').onclick = () => biblioteca(ctx);
-  el.querySelector('#limpar').onclick = async () => { if (await confirmar('Limpar todos os campos da ficha?', { ok: 'Limpar' })) { form = null; itens = []; anexos = { items: [], standards: [] }; render(el, ctx); } };
+  el.querySelector('#limpar').onclick = async () => { if (await confirmar('Limpar todos os campos da ficha?', { ok: 'Limpar' })) { form = null; itens = []; sem3DItem = false; anexos = { items: [], standards: [] }; render(el, ctx); } };
   el.querySelector('#atual-modelo').onclick = () => atualizarModelo(ctx, modelo, () => render(el, ctx));
 
-  fichaEl.onsubmit = (ev) => {
+  fichaEl.onsubmit = async (ev) => {
     ev.preventDefault();
     const msg = el.querySelector('#msg');
     const falta = P.TECHNICAL_PROPOSAL_FIELDS.filter((f) => obrig.has(f.key) && !String(form[f.key] || '').trim());
@@ -394,7 +451,10 @@ export async function render(el, ctx) {
     const proposta = P.createTechnicalProposal(formParaGerador());
     // O gerador ignora nomes de material que não conhece: o texto do tópico 02 é montado item a item.
     if (itens.length) proposta.sections.flatMap((s) => s.fields).find((f) => f.key === 'items').value = itens.map(textoItem).join('\n\n');
-    previa(proposta, ctx, modelo);
+    const bt = fichaEl.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Gerando…';
+    const imgs3D = await imagensDaProposta();
+    bt.disabled = false; bt.textContent = 'Gerar proposta para revisão';
+    previa(proposta, ctx, modelo, imgs3D);
   };
 }
 
@@ -433,7 +493,7 @@ function nomeBase(proposta) {
 }
 
 // --------------------------------------------------------------------- prévia
-function previa(proposta, ctx, modelo) {
+function previa(proposta, ctx, modelo, imgs3D = []) {
   const numSec = { 'Identificação da proposta': '01', 'Solução técnica e especificações': '02' };
   const m = modal({
     titulo: 'Prévia da proposta técnica · documento gerado para conferência', largo: true,
@@ -443,7 +503,7 @@ function previa(proposta, ctx, modelo) {
       <p style="background:#fff6e0;padding:6px;font-size:11px">Documento preliminar. Revise e complete as informações marcadas como “Não informado” antes da emissão.</p>
       ${proposta.sections.map((s) => `<h2>${numSec[s.title]}. ${esc(s.title.toUpperCase())}</h2><table>${s.fields.map((f) => {
         const imgs = anexos[f.key] || [];
-        return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}</td></tr>`;
+        return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}${f.key === 'items' && imgs3D.some(Boolean) ? `<div class="row" style="margin-top:8px">${imgs3D.filter(Boolean).map((x) => `<img src="${x.dataUrl}" alt="${esc(x.name)}" title="${esc(x.name)}" style="width:170px;border:1px solid var(--line);border-radius:6px">`).join('')}</div>` : ''}</td></tr>`;
       }).join('')}</table>`).join('')}
       <p style="font-size:10px;color:#666;text-align:center;margin-top:16px">Gerado a partir das informações fornecidas na Ficha Técnica Simplificada.</p></div>`,
     rodape: '<button class="btn secondary" data-fechar>Editar ficha</button><button class="btn secondary" data-pdf>Baixar PDF</button><button class="btn" data-word>Baixar Word editável</button>',
@@ -452,7 +512,7 @@ function previa(proposta, ctx, modelo) {
     const b = ev.currentTarget; b.disabled = true;
     try {
       await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), anexos);
+      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), await anexosDoDocumento(imgs3D, false));
       baixarBlob(new Blob([bytes], { type: 'application/pdf' }), `${nomeBase(proposta)}.pdf`);
     } catch (e) { erro(e, 'Não foi possível baixar a proposta em PDF.'); }
     b.disabled = false;
@@ -463,7 +523,7 @@ function previa(proposta, ctx, modelo) {
     b.disabled = true; b.textContent = 'Gerando…';
     try {
       await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), anexos);
+      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), await anexosDoDocumento(imgs3D, true));
       const nome = `${nomeBase(proposta)}.docx`;
       const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       if (enviar) {
