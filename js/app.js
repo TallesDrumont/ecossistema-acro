@@ -51,7 +51,7 @@ const ROTAS = {
   orcamentos: () => import('./modulos/orcamentos.js'),
   relatorios: () => import('./modulos/relatorios.js'),
   visitas: () => import('./modulos/visitas.js'),
-  proposta: () => import('./modulos/proposta.js?v=20261223c'),
+  proposta: () => import('./modulos/proposta.js?v=20261223d'),
   diligenciamento: () => import('./modulos/diligenciamento.js'),
   estoque: () => import('./modulos/estoque.js'),
   sdr: () => import('./modulos/sdr.js'),
