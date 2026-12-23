@@ -37,8 +37,6 @@ const CARTOES = [
   { id: 'correntes', icone: '🔗', titulo: 'Correntes', desc: 'Correntes', material: 'CORRENTES' },
   { id: 'acessorios', icone: '🪝', titulo: 'Acessórios', desc: 'Manilhas, ganchos, sapatilhos etc.', material: '' },
   { id: 'equipamentos', icone: '🏗', titulo: 'Equipamentos diversos', desc: 'Talhas, moitões, balancins etc.', material: 'EQUIPAMENTOS DIVERSOS' },
-  { id: 'servicos', outros: true, icone: '🛠', titulo: 'Serviços', desc: 'Reparos, laudos, ensaios, treinamentos', material: 'SERVIÇOS' },
-  { id: 'analise', outros: true, icone: '🔍', titulo: 'Requisição de análise', desc: 'Substituição de item já cadastrado', material: 'REQUISIÇÃO DE ANÁLISE' },
 ];
 // Tipos de acessório, na ordem da lista suspensa; cada tipo muda os campos abaixo dele.
 const ACESSORIOS = [['SAPATILHO', 'SAPATILHO'], ['GRAMPO', 'GRAMPO'], ['ESTICADOR', 'ESTICADOR'], ['MANILHA', 'MANILHA'], ['GANCHO', 'GANCHO'], ['MOSQUETÃO', 'MOSQUETÃO'], ['TENSIONADOR', 'TENSIONADOR'], ['DESTORCEDOR', 'DESTORCEDOR'], ['OLHAL', 'OLHAL'], ['SOQUETE', 'SOQUETE'], ['ANELÃO', 'ANELÃO'], ['ANEL C/ SUB ELO', 'ANEL C/ SUB ELO'], ['OUTROS', 'OUTROS']];
@@ -294,8 +292,6 @@ export async function render(el, ctx) {
         <button type="button" class="btn secondary" id="add" aria-expanded="false" aria-controls="cartoes">${ICONES.mais} Adicionar material</button>
         <div id="cartoes" class="mat-painel" hidden>
           <div class="mat-grid">${CARTOES.filter((c) => !c.outros).map(cartao).join('')}</div>
-          <div class="mat-titulo">Outros</div>
-          <div class="mat-grid">${CARTOES.filter((c) => c.outros).map(cartao).join('')}</div>
         </div>
         ${blocoImagens('items')}
         <label class="field" style="margin-top:16px"><span>Normas, desenhos e documentos técnicos aplicáveis</span>
