@@ -17,7 +17,7 @@ import { esc, norm, dataBR, hojeISO, toast, erro, modal, confirmar, baixarBlob, 
 import { ICONES } from '../catalogo.js';
 
 const LIB = '../../assets/vendor/acro-proposta.min.js';
-const LIB_3D = './item3d.js?v=20261223d'; // desenho 3D ilustrativo de cada item
+const LIB_3D = './item3d.js?v=20261228a'; // desenho 3D ilustrativo de cada item
 const MAX_IMG_CAMPO = 4, MAX_IMG = 5 * 1048576, MAX_IMG_TOTAL = 20 * 1048576;
 const TIPOS_IMG = ['image/jpeg', 'image/png', 'image/webp'];
 const DICAS = {
