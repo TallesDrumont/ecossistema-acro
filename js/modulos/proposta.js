@@ -1,10 +1,10 @@
 /* =====================================================================
-   FICHA TÉCNICA SIMPLIFICADA → PROPOSTA TÉCNICA (Word e PDF)
+   FICHA TÉCNICA SIMPLIFICADA → PROPOSTA TÉCNICA (Word)
    Porte do portal v168:
    • Campos, materiais e opções idênticos (lib/technical-proposal.ts).
-   • O Word é gerado preenchendo o papel timbrado ACRO (.docx) e o PDF
-     sobre o papel timbrado (.pdf) — mesmo gerador do v168
-     (assets/vendor/acro-proposta.min.js), tudo no navegador.
+   • O Word é gerado preenchendo o papel timbrado ACRO (.docx) — mesmo
+     gerador do v168 (assets/vendor/acro-proposta.min.js), tudo no
+     navegador. O download em PDF foi retirado em 29/12/2026.
    • Ao baixar o Word, pergunta se envia para a Biblioteca de Propostas
      Técnicas (compartilhada com a equipe).
    • Qualquer perfil logado pode publicar nova versão do papel timbrado
@@ -317,9 +317,8 @@ async function imagensDaProposta() {
 }
 /** Junta as imagens dos itens às anexadas ao tópico. No Word o gerador reparte as imagens por igual
     entre os itens; por isso todos recebem a mesma quantidade, completada com uma faixa branca de 1 px. */
-async function anexosDoDocumento(imgsItens, word) {
+async function anexosDoDocumento(imgsItens) {
   if (!imgsItens.some(Boolean)) return anexos;
-  if (!word) return { ...anexos, items: [...imgsItens.filter(Boolean), ...anexos.items] };
   const n = imgsItens.length, porItem = imgsItens.map((x) => [x]);
   anexos.items.forEach((a, c) => porItem[Math.min(n - 1, Math.floor(c * n / anexos.items.length))].push(a));
   const k = Math.max(...porItem.map((x) => x.length)), branco = { id: 'branco', name: 'Sem imagem', type: 'image/png', size: 0, dataUrl: (await import(LIB_3D)).vazio() };
@@ -533,7 +532,7 @@ const blocoImagens = (campo) => `<div style="margin-top:8px"><label class="btn g
 /** Define de onde o gerador lê o papel timbrado (versão da equipe ou padrão). */
 async function prepararModelo(modelo) {
   globalThis.__ACRO_MODELO_URLS = modelo
-    ? { docx: await db.urlArquivo('propostas', modelo.docx), pdf: await db.urlArquivo('propostas', modelo.pdf) }
+    ? { docx: await db.urlArquivo('propostas', modelo.docx) }
     : {};
 }
 
@@ -556,24 +555,15 @@ function previa(proposta, ctx, modelo, imgsItens = []) {
         return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}${f.key === 'items' && imgsItens.some(Boolean) ? `<div class="row" style="margin-top:8px">${imgsItens.filter(Boolean).map((x) => `<img src="${x.dataUrl}" alt="${esc(x.name)}" title="${esc(x.name)}" style="width:170px;border:1px solid var(--line);border-radius:6px">`).join('')}</div>` : ''}</td></tr>`;
       }).join('')}</table>`).join('')}
       <p style="font-size:10px;color:#666;text-align:center;margin-top:16px">Gerado a partir das informações fornecidas na Ficha Técnica Simplificada.</p></div>`,
-    rodape: '<button class="btn secondary" data-fechar>Editar ficha</button><button class="btn secondary" data-pdf>Baixar PDF</button><button class="btn" data-word>Baixar Word editável</button>',
+    rodape: '<button class="btn secondary" data-fechar>Editar ficha</button><button class="btn" data-word>Baixar Word editável</button>',
   });
-  m.el.querySelector('[data-pdf]').onclick = async (ev) => {
-    const b = ev.currentTarget; b.disabled = true;
-    try {
-      await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), await anexosDoDocumento(imgsItens, false));
-      baixarBlob(new Blob([bytes], { type: 'application/pdf' }), `${nomeBase(proposta)}.pdf`);
-    } catch (e) { erro(e, 'Não foi possível baixar a proposta em PDF.'); }
-    b.disabled = false;
-  };
   m.el.querySelector('[data-word]').onclick = async (ev) => {
     const b = ev.currentTarget;
     const enviar = await confirmar('Se escolher SIM, o Word será compartilhado com os colaboradores do portal e o download será iniciado.', { titulo: 'Deseja enviar o arquivo para biblioteca', ok: 'SIM' });
     b.disabled = true; b.textContent = 'Gerando…';
     try {
       await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), await anexosDoDocumento(imgsItens, true));
+      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), await anexosDoDocumento(imgsItens));
       const nome = `${nomeBase(proposta)}.docx`;
       const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       if (enviar) {
