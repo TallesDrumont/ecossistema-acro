@@ -64,7 +64,7 @@ export const AREAS = [
   { id: 'orcamentos', titulo: 'Orçamentos reprovados', grupo: 'Resultados', descricao: 'Orçamentos perdidos, aprovados e pendentes por vendedor, com motivos, clientes e itens.', papeis: ['admin', 'gestor', 'vendedor', 'sdr', 'assistente'] },
   { id: 'relatorios', titulo: 'Relatórios', grupo: 'Resultados', descricao: 'Faturamento da GRAN SERVICE por período, produto e composição fiscal.', papeis: [], restrita: true },
   { id: 'visitas', titulo: 'Relatório de Visitas', grupo: 'Rotina comercial', descricao: 'Histórico dos relatórios de visita e acesso ao formulário.', papeis: TODOS.filter((p) => p !== 'tecnico') },
-  { id: 'proposta', titulo: 'Ficha Técnica / Proposta', grupo: 'Rotina comercial', descricao: 'Gere a Proposta Técnica padronizada em Word ou PDF e consulte a biblioteca.', papeis: TODOS },
+  { id: 'proposta', titulo: 'Ficha Técnica / Proposta', grupo: 'Rotina comercial', descricao: 'Gere a Proposta Técnica padronizada em Word e consulte a biblioteca.', papeis: TODOS },
   { id: 'diligenciamento', titulo: 'Diligenciamento', grupo: 'Rotina comercial', descricao: 'Acompanhe PV, cliente e datas de início, entrega prevista e finalização.', papeis: COM_DILIG.filter((p) => p !== 'tecnico') },
   { id: 'estoque', titulo: 'Estoque', grupo: 'Rotina comercial', descricao: 'Código, descrição e saldo disponível com rolagem automática.', papeis: COM_DILIG },
   { id: 'sdr', titulo: 'Gestão SDR', grupo: 'Rotina comercial', descricao: 'Empresas, contatos, retornos e histórico de prospecção.', papeis: [], restrita: true },
