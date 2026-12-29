@@ -20,6 +20,7 @@ const LIB = '../../assets/vendor/acro-proposta.min.js';
 const LIB_3D = './item3d.js?v=20261228a'; // desenho 3D ilustrativo de cada item
 const MAX_IMG_CAMPO = 4, MAX_IMG = 5 * 1048576, MAX_IMG_TOTAL = 20 * 1048576;
 const TIPOS_IMG = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_FOTO = 15 * 1048576; // imagem do item: é reduzida antes de entrar na proposta
 const DICAS = {
   client: 'Informe a razão social ou o nome do contratante. Se o processo identificar uma unidade, filial ou área responsável, inclua também essa identificação.',
   process: 'Informe o número ou código do edital, RFQ, cotação ou solicitação. Acrescente a revisão ou lote quando isso ajudar a identificar o processo.',
@@ -277,38 +278,64 @@ const rotulosMaterial = (m) => CAMPOS_PROPRIOS[m]?.labels || P.TECHNICAL_MATERIA
 
 // Estado da ficha (mantido enquanto o portal estiver aberto).
 let form = null, itens = [], anexos = { items: [], standards: [] }, P = null;
-let sem3DItem = false; // sem materiais adicionados, a imagem 3D vem do texto do campo ITEM
+let avulso = { id: 'avulso', img: null }; // sem materiais adicionados, a imagem é do campo ITEM
 
-// ------------------------------------------------------- imagem 3D do item
+// ---------------------------------------------------------- imagem do item
+/* Cada item tem no máximo uma imagem (it.img), sempre por escolha do colaborador:
+   { tipo: '3d', dataUrl }          botão Gerar desenho 3D; depois de gerado, acompanha os campos;
+   { tipo: 'foto', nome, dataUrl }  botão Enviar imagem;
+   null                             o item sai na proposta só com a tabela. */
 /** Dados usados no desenho; em NÃO CONFORME vale o que a ACRO oferta. */
-const dados3D = (it) => ({ material: it.material, valores: exigeConf(it.material) && it.conformity === 'NÃO CONFORME' ? it.acroValues : it.values });
-/** Imagem de um item: { dataUrl } ou { aviso }. Nunca interrompe a proposta. */
+const dados3D = (it) => (it === avulso ? { texto: form.object || '' } : { material: it.material, valores: exigeConf(it.material) && it.conformity === 'NÃO CONFORME' ? it.acroValues : it.values });
+/** Desenho de um item: { dataUrl } ou { aviso }. Nunca interrompe a proposta. */
 async function imagem3D(dados) {
-  try { return (await (await import(LIB_3D)).imagemDoItem(dados)) || { aviso: 'Este item ainda não tem desenho 3D. A proposta sai sem a imagem dele.' }; }
-  catch (e) { console.warn('Imagem 3D:', e); return { aviso: 'Não foi possível gerar a imagem 3D neste navegador. A proposta sai normalmente, sem ela.' }; }
+  try { return (await (await import(LIB_3D)).imagemDoItem(dados)) || { aviso: 'Ainda não há desenho 3D para o que foi preenchido. Complete os campos ou envie uma imagem.' }; }
+  catch (e) { console.warn('Imagem 3D:', e); return { aviso: 'Este navegador não conseguiu gerar o desenho 3D. Envie uma imagem, se quiser.' }; }
 }
-/** Imagens 3D na ordem dos itens do documento (null = item sem imagem). */
+/** Foto enviada, centralizada em fundo branco na proporção 14:9 que o Word usa (sem deformar) e reduzida. */
+async function enquadrar(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const w = im.naturalWidth, h = im.naturalHeight, larg = Math.max(w, h * 14 / 9), e = Math.min(1, 1800 / larg);
+    const c = document.createElement('canvas'); c.width = Math.max(14, Math.round(larg * e)); c.height = Math.round(c.width * 9 / 14);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    g.drawImage(im, (c.width - w * e) / 2, (c.height - h * e) / 2, w * e, h * e);
+    return c.toDataURL('image/jpeg', 0.92);
+  } finally { URL.revokeObjectURL(url); }
+}
+/** Imagens na ordem dos itens do documento (null = item sem imagem). */
 async function imagensDaProposta() {
-  const lista = itens.length ? itens.map((it, i) => ({ fora: it.sem3D, nome: `Item ${i + 1} - ${[it.material, dados3D(it).valores.MODELO].filter(Boolean).join(' ')}`, dados: dados3D(it) })) : [{ fora: sem3DItem, nome: 'Item', dados: { texto: form.object || '' } }];
-  const saida = [];
-  for (const [i, x] of lista.entries()) { const r = x.fora ? {} : await imagem3D(x.dados); saida.push(r.dataUrl ? { id: `3d-${i}`, name: `${x.nome} (imagem 3D ilustrativa)`, type: 'image/png', size: r.dataUrl.length, dataUrl: r.dataUrl } : null); }
+  const lista = itens.length ? itens : (form.object || '').trim() ? [avulso] : [], saida = [];
+  for (const [i, it] of lista.entries()) {
+    await it.espera; // desenho ou envio ainda em andamento
+    const foto = it.img?.tipo === 'foto', dataUrl = foto ? it.img.dataUrl : it.img ? (await imagem3D(dados3D(it))).dataUrl : null;
+    const nome = it === avulso ? 'Item' : `Item ${i + 1} - ${[it.material, dados3D(it).valores.MODELO].filter(Boolean).join(' ')}`;
+    saida.push(dataUrl ? { id: `img-${i}`, name: `${nome} (${foto ? 'imagem enviada' : 'imagem 3D ilustrativa'})`, type: foto ? 'image/jpeg' : 'image/png', size: dataUrl.length, dataUrl } : null);
+  }
   return saida;
 }
-/** Junta as imagens 3D às anexadas. No Word o gerador reparte as imagens por igual entre os
-    itens; por isso todos recebem a mesma quantidade, completada com uma faixa branca de 1 px. */
-async function anexosDoDocumento(imgs3D, word) {
-  if (!imgs3D.some(Boolean)) return anexos;
-  if (!word) return { ...anexos, items: [...imgs3D.filter(Boolean), ...anexos.items] };
-  const n = imgs3D.length, porItem = imgs3D.map((x) => [x]);
+/** Junta as imagens dos itens às anexadas ao tópico. No Word o gerador reparte as imagens por igual
+    entre os itens; por isso todos recebem a mesma quantidade, completada com uma faixa branca de 1 px. */
+async function anexosDoDocumento(imgsItens, word) {
+  if (!imgsItens.some(Boolean)) return anexos;
+  if (!word) return { ...anexos, items: [...imgsItens.filter(Boolean), ...anexos.items] };
+  const n = imgsItens.length, porItem = imgsItens.map((x) => [x]);
   anexos.items.forEach((a, c) => porItem[Math.min(n - 1, Math.floor(c * n / anexos.items.length))].push(a));
   const k = Math.max(...porItem.map((x) => x.length)), branco = { id: 'branco', name: 'Sem imagem', type: 'image/png', size: 0, dataUrl: (await import(LIB_3D)).vazio() };
   return { ...anexos, items: porItem.flatMap((x) => Array.from({ length: k }, (_, j) => x[j] || branco)) };
 }
-const quadro3D = (i, fora) => `<div class="row" data-3d="${i}" style="margin-top:12px;align-items:center;gap:14px;flex-wrap:wrap">
-  <div data-3d-img style="width:280px;max-width:100%;aspect-ratio:14/9;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center"><span class="small muted" style="padding:10px">Gerando imagem 3D…</span></div>
-  <div style="flex:1;min-width:200px"><label class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" data-3d-usar ${fora ? '' : 'checked'}> <strong>Incluir imagem 3D na proposta</strong></label>
-  <p class="small muted" style="margin:6px 0 0">Desenho ilustrativo, feito a partir dos campos preenchidos. No Word sai ao lado do item; no PDF, depois da lista de itens.</p></div></div>`;
-
+/** Conteúdo do bloco "Imagem do item" conforme o estado do item. */
+function quadroImagem({ img, ocupado, aviso }) {
+  const bt = (acao, icone, texto, classe) => `<button type="button" class="btn ${classe} sm" data-im-acao="${acao}" ${ocupado ? 'disabled' : ''}>${icone} ${texto}</button>`;
+  const d3 = img?.tipo === '3d', foto = img?.tipo === 'foto';
+  const estado = ocupado || aviso || (d3 ? 'Desenho 3D ilustrativo. Ele se atualiza sozinho quando os campos mudam.' : foto ? `Imagem enviada: ${img.nome}`
+    : 'Opcional. Gere o desenho com os campos preenchidos ou envie uma imagem sua (JPG, PNG ou WebP, até 15 MB). Sem imagem, o item sai só com a tabela.');
+  return `${img ? `<div style="width:280px;max-width:100%;aspect-ratio:14/9;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden">${img.dataUrl ? `<img src="${img.dataUrl}" alt="${foto ? `Imagem enviada: ${esc(img.nome)}` : 'Desenho 3D ilustrativo do item'}" style="width:100%;height:100%;object-fit:contain;display:block;${ocupado ? 'opacity:.45' : ''}">` : ''}</div>` : ''}
+  <div style="flex:1;min-width:220px"><strong>Imagem do item na proposta</strong>
+    <p class="small ${aviso && !ocupado ? '' : 'muted'}" role="status" style="margin:4px 0 10px;overflow-wrap:anywhere;${aviso && !ocupado ? 'color:var(--warn)' : ''}">${esc(estado)}</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${d3 ? '' : bt('gerar', ICONES.estoque, 'Gerar desenho 3D', foto ? 'secondary' : '')}${bt('enviar', ICONES.upload, foto ? 'Trocar imagem' : d3 ? 'Usar imagem própria' : 'Enviar imagem', 'secondary')}${img ? bt('remover', ICONES.lixo, 'Remover', 'ghost') : ''}</div></div>`;
+}
 export async function render(el, ctx) {
   P ||= await import(LIB);
   form ||= { issueDate: hojeISO(), validity: '30 dias' };
@@ -328,7 +355,7 @@ export async function render(el, ctx) {
           <input class="input" name="${f.key}" type="${f.key === 'issueDate' ? 'date' : 'text'}" value="${esc(form[f.key] || '')}" ${obrig.has(f.key) ? 'required' : ''}>
           ${DICAS[f.key] ? `<span class="hint">${esc(DICAS[f.key])}</span>` : ''}</label>`).join('')}</div></div>
       <div class="card"><div class="eyebrow">Tópico 02</div><h3>Solução técnica e especificações</h3><p class="small muted">Produtos ou serviços ofertados e parâmetros técnicos principais.</p>
-        <h4>Itens / produtos / serviços ofertados</h4><div id="itens"></div>
+        <h4>Itens / produtos / serviços ofertados</h4><div id="itens"></div><input type="file" accept="${TIPOS_IMG.join(',')}" hidden id="im-arquivo" aria-label="Imagem do item">
         <button type="button" class="btn secondary" id="add" aria-expanded="false" aria-controls="cartoes">${ICONES.mais} Adicionar material</button>
         <div id="cartoes" class="mat-painel" hidden>
           <div class="mat-grid">${CARTOES.filter((c) => !c.outros).map(cartao).join('')}</div>
@@ -357,27 +384,50 @@ export async function render(el, ctx) {
     if (ops) return `<label class="field"><span>${esc(rot)}${marca}</span><select class="input" ${data}><option value="">Selecione</option>${ops.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
     return `<label class="field"><span>${esc(rot)}${marca}</span><input class="input" ${data} maxlength="500" value="${esc(val)}" placeholder="Informe ${esc(rot.toLocaleLowerCase('pt-BR'))}."></label>`;
   }).join('')}</div>`;
-  // Prévia 3D: cada pedido leva um número, para um desenho antigo não cobrir o novo.
-  const pedidos = {}, esperas = {};
-  const desenhar3D = async (i, dados = dados3D(itens[i])) => {
-    const n = pedidos[i] = (pedidos[i] || 0) + 1, r = await imagem3D(dados);
-    const alvo = box.querySelector(`[data-3d="${i}"] [data-3d-img]`);
-    if (n !== pedidos[i] || !alvo) return;
-    alvo.nextElementSibling.hidden = !r.dataUrl;
-    alvo.innerHTML = r.dataUrl ? `<img src="${r.dataUrl}" alt="Imagem 3D ilustrativa do item" style="width:100%;display:block">` : `<span class="small muted" style="padding:10px">${esc(r.aviso)}</span>`;
+  // Imagem do item: gerar o desenho 3D, enviar uma imagem própria ou remover.
+  const esperas = {}, seletor = el.querySelector('#im-arquivo'); // fora de #itens: não se perde se a tela for redesenhada com a janela de arquivos aberta
+  const itemDe = (id) => (id === avulso.id ? avulso : itens.find((x) => x.id === id));
+  const pintar = (it) => { const alvo = document.querySelector(`#itens [data-im="${it.id}"]`); // a tela pode ter sido redesenhada no meio do caminho
+    if (alvo) alvo.innerHTML = quadroImagem(it); };
+  /** Cada pedido leva um número, para um desenho antigo não cobrir o novo nem uma foto. */
+  const gerar3D = (it, ocupado = '') => {
+    const n = it.pedido = (it.pedido || 0) + 1;
+    if (ocupado) { it.ocupado = ocupado; it.aviso = ''; pintar(it); }
+    return (it.espera = (async () => {
+      const res = await imagem3D(dados3D(it));
+      if (n !== it.pedido) return;
+      it.ocupado = ''; it.aviso = res.aviso || '';
+      if (res.dataUrl) it.img = { tipo: '3d', dataUrl: res.dataUrl };
+      else if (it.img?.tipo === '3d') it.img.dataUrl = ''; // campos ainda incompletos: volta a desenhar quando mudarem
+      pintar(it);
+    })());
   };
-  const refazer3D = (i) => { clearTimeout(esperas[i]); esperas[i] = setTimeout(() => itens[i]?.material && desenhar3D(i), 450); };
-  const ligar3D = (c) => (c.onchange = () => { const i = Number(c.closest('[data-3d]').dataset['3d']); if (i < 0) sem3DItem = !c.checked; else itens[i].sem3D = !c.checked; });
-  /** Sem materiais adicionados: usa o texto do campo ITEM, quando ele diz de que produto se trata. */
-  const desenharItem3D = async () => {
-    const texto = form.object || ''; let achou = null;
-    try { achou = texto.trim() && (await import(LIB_3D)).escolher({ texto }); } catch (e) { console.warn('Imagem 3D:', e); }
-    const alvo = box.querySelector('#item-3d'); if (!alvo || itens.length) return;
-    if (!achou) { alvo.innerHTML = ''; return; }
-    if (!alvo.firstElementChild) { alvo.innerHTML = quadro3D(-1, sem3DItem); ligar3D(alvo.querySelector('[data-3d-usar]')); }
-    desenhar3D(-1, { texto });
+  const enviarFoto = (it, arq) => {
+    if (!TIPOS_IMG.includes(arq.type)) return toast('Use uma imagem nos formatos JPG, PNG ou WebP.', 'erro');
+    if (arq.size > MAX_FOTO) return toast('A imagem do item pode ter no máximo 15 MB.', 'erro');
+    const n = it.pedido = (it.pedido || 0) + 1;
+    it.ocupado = 'Preparando a imagem…'; it.aviso = ''; pintar(it);
+    return (it.espera = (async () => {
+      let dataUrl = ''; try { dataUrl = await enquadrar(arq); } catch (e) { console.warn('Imagem do item:', e); }
+      if (n !== it.pedido) return;
+      it.ocupado = '';
+      if (dataUrl) it.img = { tipo: 'foto', nome: arq.name, dataUrl }; else it.aviso = 'Não foi possível abrir essa imagem. Escolha outro arquivo.';
+      pintar(it);
+    })());
   };
-  fichaEl.querySelector('[name=object]')?.addEventListener('input', () => { if (itens.length) return; clearTimeout(esperas[-1]); esperas[-1] = setTimeout(desenharItem3D, 450); });
+  /** Os campos mudaram: só redesenha se o colaborador já tinha gerado o 3D. */
+  const refazer3D = (it) => { if (!it) return; if (it.aviso && !it.img) { it.aviso = ''; pintar(it); } if (it.img?.tipo !== '3d') return; clearTimeout(esperas[it.id]); esperas[it.id] = setTimeout(() => it.img?.tipo === '3d' && gerar3D(it), 450); };
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-im-acao]'); if (!b) return;
+    const quadro = b.closest('[data-im]'), it = itemDe(quadro.dataset.im), acao = b.dataset.imAcao;
+    if (acao === 'enviar') { seletor.dataset.para = it.id; return seletor.click(); }
+    if (acao === 'remover') { it.pedido = (it.pedido || 0) + 1; it.img = null; it.aviso = ''; pintar(it); } else await gerar3D(it, 'Gerando o desenho 3D…');
+    if (document.activeElement === document.body) quadro.querySelector('[data-im-acao]')?.focus({ preventScroll: true });
+  });
+  seletor.onchange = () => { const it = itemDe(seletor.dataset.para), arq = seletor.files[0]; seletor.value = ''; if (it && arq) enviarFoto(it, arq); };
+  /** Sem materiais adicionados, o bloco aparece quando o campo ITEM está preenchido. */
+  const quadroAvulso = () => { const alvo = box.querySelector('#item-avulso'); if (alvo) alvo.hidden = !(form.object || '').trim(); };
+  fichaEl.addEventListener('input', (e) => { if (e.target.name !== 'object' || itens.length) return; quadroAvulso(); refazer3D(avulso); }); // depois do ouvinte que grava form[...]
   const desenharItens = () => {
     box.innerHTML = itens.map((it, i) => { const c = CARTOES.find((x) => x.id === it.categoria); return `<div class="item-row" data-i="${i}">
       <div class="row item-cab"><span class="mat-icone" aria-hidden="true">${c.icone}</span><div><strong>${esc(c.titulo)}</strong><div class="small muted">Material ${i + 1}</div></div><span class="spacer"></span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remover material ${i + 1}">Remover</button></div>
@@ -388,23 +438,22 @@ export async function render(el, ctx) {
       ${it.material ? (exigeConf(it.material) && it.conformity === 'NÃO CONFORME'
         ? `<div class="grid grid-2"><div><h4>CLIENTE</h4>${camposMaterial(it, 'clientValues')}</div><div><h4>ACRO CABOS</h4>${camposMaterial(it, 'acroValues')}</div></div>`
         : camposMaterial(it, 'values')) : ''}
-      ${it.material ? quadro3D(i, it.sem3D) : ''}
-    </div>`; }).join('') || `<p class="small muted">Nenhum material adicionado.</p><div id="item-3d"></div>`;
-    if (itens.length) itens.forEach((it, i) => it.material && desenhar3D(i)); else desenharItem3D();
-    box.querySelectorAll('[data-3d-usar]').forEach(ligar3D);
+      ${it.material ? `<div class="row" data-im="${it.id}" style="margin:12px 0;align-items:center;gap:14px;flex-wrap:wrap">${quadroImagem(it)}</div>` : ''}
+    </div>`; }).join('') || `<p class="small muted">Nenhum material adicionado.</p><div id="item-avulso" class="item-row"><div class="row" data-im="${avulso.id}" style="margin-bottom:12px;align-items:center;gap:14px;flex-wrap:wrap">${quadroImagem(avulso)}</div></div>`;
+    quadroAvulso();
     box.querySelectorAll('[data-k]').forEach((inp) => (inp.onchange = (e) => {
       const i = Number(e.target.closest('[data-i]').dataset.i);
       itens[i][e.target.dataset.k] = e.target.value;
-      if (e.target.dataset.k === 'material') itens[i].values = {};
-      desenharItens();
+      if (e.target.dataset.k === 'material') Object.assign(itens[i], { values: {}, img: null, aviso: '', ocupado: '', pedido: (itens[i].pedido || 0) + 1 }); // outro produto: a imagem anterior não vale mais
+      desenharItens(); refazer3D(itens[i]);
     }));
     box.querySelectorAll('[data-v]').forEach((inp) => (inp.oninput = inp.onchange = (e) => {
       const i = Number(e.target.closest('[data-i]').dataset.i);
       const [grupo, rotulo] = e.target.dataset.v.split('|');
       itens[i][grupo] = { ...itens[i][grupo], [rotulo]: e.target.value };
-      refazer3D(i);
+      refazer3D(itens[i]);
     }));
-    box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { itens.splice(Number(b.dataset.rm), 1); desenharItens(); }));
+    box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { itens.splice(Number(b.dataset.rm), 1); desenharItens(); if (!itens.length) refazer3D(avulso); }));
   };
   desenharItens();
 
@@ -427,14 +476,15 @@ export async function render(el, ctx) {
   add.onclick = () => abrirCartoes(painel.hidden);
   painel.querySelectorAll('[data-cartao]').forEach((b) => (b.onclick = () => {
     const c = CARTOES.find((x) => x.id === b.dataset.cartao);
-    itens.push({ id: uid(), categoria: c.id, material: c.material, conformity: '', values: {}, clientValues: {}, acroValues: {} });
+    itens.push({ id: uid(), categoria: c.id, material: c.material, conformity: '', values: {}, clientValues: {}, acroValues: {}, img: !itens.length && avulso.img?.tipo === 'foto' ? avulso.img : null });
+    if (itens.length === 1) avulso.img = null; // a foto do campo ITEM passa para o primeiro material
     abrirCartoes(false); desenharItens();
     const novo = box.lastElementChild;
     novo.scrollIntoView({ behavior: 'smooth', block: 'center' });
     novo.querySelector('select, input, textarea')?.focus({ preventScroll: true });
   }));
   el.querySelector('#bib').onclick = () => biblioteca(ctx);
-  el.querySelector('#limpar').onclick = async () => { if (await confirmar('Limpar todos os campos da ficha?', { ok: 'Limpar' })) { form = null; itens = []; sem3DItem = false; anexos = { items: [], standards: [] }; render(el, ctx); } };
+  el.querySelector('#limpar').onclick = async () => { if (await confirmar('Limpar todos os campos da ficha?', { ok: 'Limpar' })) { form = null; itens = []; avulso = { id: 'avulso', img: null }; anexos = { items: [], standards: [] }; render(el, ctx); } };
   el.querySelector('#atual-modelo').onclick = () => atualizarModelo(ctx, modelo, () => render(el, ctx));
 
   fichaEl.onsubmit = async (ev) => {
@@ -452,9 +502,9 @@ export async function render(el, ctx) {
     // O gerador ignora nomes de material que não conhece: o texto do tópico 02 é montado item a item.
     if (itens.length) proposta.sections.flatMap((s) => s.fields).find((f) => f.key === 'items').value = itens.map(textoItem).join('\n\n');
     const bt = fichaEl.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Gerando…';
-    const imgs3D = await imagensDaProposta();
+    const imgsItens = await imagensDaProposta();
     bt.disabled = false; bt.textContent = 'Gerar proposta para revisão';
-    previa(proposta, ctx, modelo, imgs3D);
+    previa(proposta, ctx, modelo, imgsItens);
   };
 }
 
@@ -493,7 +543,7 @@ function nomeBase(proposta) {
 }
 
 // --------------------------------------------------------------------- prévia
-function previa(proposta, ctx, modelo, imgs3D = []) {
+function previa(proposta, ctx, modelo, imgsItens = []) {
   const numSec = { 'Identificação da proposta': '01', 'Solução técnica e especificações': '02' };
   const m = modal({
     titulo: 'Prévia da proposta técnica · documento gerado para conferência', largo: true,
@@ -503,7 +553,7 @@ function previa(proposta, ctx, modelo, imgs3D = []) {
       <p style="background:#fff6e0;padding:6px;font-size:11px">Documento preliminar. Revise e complete as informações marcadas como “Não informado” antes da emissão.</p>
       ${proposta.sections.map((s) => `<h2>${numSec[s.title]}. ${esc(s.title.toUpperCase())}</h2><table>${s.fields.map((f) => {
         const imgs = anexos[f.key] || [];
-        return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}${f.key === 'items' && imgs3D.some(Boolean) ? `<div class="row" style="margin-top:8px">${imgs3D.filter(Boolean).map((x) => `<img src="${x.dataUrl}" alt="${esc(x.name)}" title="${esc(x.name)}" style="width:170px;border:1px solid var(--line);border-radius:6px">`).join('')}</div>` : ''}</td></tr>`;
+        return `<tr><th style="width:34%">${esc(f.label)}</th><td style="white-space:pre-wrap;${f.value === 'Não informado' && !imgs.length ? 'color:#a00;font-style:italic' : ''}">${esc(f.value)}${imgs.length ? `<br><span class="small muted">${imgs.length} imagem(ns) anexada(s)</span>` : ''}${f.key === 'items' && imgsItens.some(Boolean) ? `<div class="row" style="margin-top:8px">${imgsItens.filter(Boolean).map((x) => `<img src="${x.dataUrl}" alt="${esc(x.name)}" title="${esc(x.name)}" style="width:170px;border:1px solid var(--line);border-radius:6px">`).join('')}</div>` : ''}</td></tr>`;
       }).join('')}</table>`).join('')}
       <p style="font-size:10px;color:#666;text-align:center;margin-top:16px">Gerado a partir das informações fornecidas na Ficha Técnica Simplificada.</p></div>`,
     rodape: '<button class="btn secondary" data-fechar>Editar ficha</button><button class="btn secondary" data-pdf>Baixar PDF</button><button class="btn" data-word>Baixar Word editável</button>',
@@ -512,7 +562,7 @@ function previa(proposta, ctx, modelo, imgs3D = []) {
     const b = ev.currentTarget; b.disabled = true;
     try {
       await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), await anexosDoDocumento(imgs3D, false));
+      const bytes = await P.buildTechnicalProposalPdf(proposta, formParaGerador(), await anexosDoDocumento(imgsItens, false));
       baixarBlob(new Blob([bytes], { type: 'application/pdf' }), `${nomeBase(proposta)}.pdf`);
     } catch (e) { erro(e, 'Não foi possível baixar a proposta em PDF.'); }
     b.disabled = false;
@@ -523,7 +573,7 @@ function previa(proposta, ctx, modelo, imgs3D = []) {
     b.disabled = true; b.textContent = 'Gerando…';
     try {
       await prepararModelo(modelo);
-      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), await anexosDoDocumento(imgs3D, true));
+      const bytes = await P.buildTechnicalProposalDocx(proposta, formParaGerador(), await anexosDoDocumento(imgsItens, true));
       const nome = `${nomeBase(proposta)}.docx`;
       const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       if (enviar) {
